@@ -25,8 +25,11 @@ own folder, switch on **Use my own folder** and pick it. Deleting the session le
 ## Login
 
 The agent uses **The login on this machine**, whatever this machine is already logged in as. If the agent
-isn't installed, deepcove installs its own copy for these sessions. With an LLM proxy set up, you can pick
-**LLM proxy** instead, as long as the proxy has no headers set. To send headers, use a VM.
+isn't installed, deepcove installs its own copy for these sessions.
+
+You can also pick **My API key** or **LLM proxy**, as in a VM. The agent sends its requests to deepcove,
+which adds the key or the proxy's headers on the way out. That keeps them out of the agent's environment,
+but the agent can still read deepcove's own files.
 
 ## Make it the default
 

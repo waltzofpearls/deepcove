@@ -137,8 +137,9 @@ const tmuxHistoryLines = "10000"
 // anything else may leave the old agent running.
 func (s *Service) stopAgentSessionLocked(ctx context.Context, sess *Session) error {
 	name := tmuxSessionName(sess.ID)
-	// Its own result proves nothing: it fails both when there was no agent and when tmux was not reached.
-	_, _ = s.execTmux(ctx, sess, "kill-session", "-t", name)
+	// Kill the tmux windows, not the session, or the agent lives on in an open terminal.
+	// In one tmux call, so a new tmux window cannot land in between.
+	_, _ = s.execTmux(ctx, sess, "kill-window", "-a", "-t", name+":", ";", "kill-window", "-t", name+":")
 	_, err := s.execTmux(ctx, sess, "has-session", "-t", name)
 	if err == nil {
 		return fmt.Errorf("session: the agent of %s is still running", sess.ID)
@@ -157,11 +158,9 @@ func (s *Service) agentLaunchCommand(sess *Session, runtime sandbox.Sandbox) ([]
 	baseURL := ""
 	switch sess.LoginMode {
 	case LoginWithLLMProxy:
-		baseURL = llmProxyEndpoint(runtime, s.LLMProxyURL())
+		baseURL = s.llmProxyEndpoint(runtime)
 	case LoginWithAPIKey:
-		if forwarder, ok := runtime.(sandbox.LLMForwarder); ok {
-			baseURL = forwarder.LLMEndpoint()
-		}
+		baseURL = s.hostLLMEndpoint(runtime)
 	}
 	agent, err := resolveAgent(sess.Agent)
 	if err != nil {

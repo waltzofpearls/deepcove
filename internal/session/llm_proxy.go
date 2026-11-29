@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
+	"github.com/waltzofpearls/deepcove/internal/sandbox"
 )
 
 // Sessions send LLM requests to a proxy instead of straight to the provider. The proxy holds the
@@ -27,6 +28,9 @@ import (
 type LLMProxyStore interface {
 	Load() (llmproxy.Proxy, error)
 	Save(proxy llmproxy.Proxy) error
+	// LocalEndpoint is the local LLM address last given to agents with no sandbox.
+	LocalEndpoint() (string, error)
+	SaveLocalEndpoint(endpoint string) error
 }
 
 type duckdbLLMProxyStore struct{ db *sql.DB }
@@ -42,6 +46,88 @@ func (s *duckdbLLMProxyStore) Load() (llmproxy.Proxy, error) {
 
 func (s *duckdbLLMProxyStore) Save(proxy llmproxy.Proxy) error {
 	return StoreLLMProxy(s.db, proxy)
+}
+
+func (s *duckdbLLMProxyStore) LocalEndpoint() (string, error) {
+	var endpoint string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'llm_local_endpoint'`).Scan(&endpoint)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return endpoint, err
+}
+
+func (s *duckdbLLMProxyStore) SaveLocalEndpoint(endpoint string) error {
+	_, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES ('llm_local_endpoint', ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, endpoint)
+	return err
+}
+
+// StopAgentsOnAMovedLLMEndpoint stops the agents with no sandbox that still call deepcove's old local LLM
+// address, and returns their sessions for the restart at startup.
+func (s *Service) StopAgentsOnAMovedLLMEndpoint(ctx context.Context) []*Session {
+	if s.llmProxyStore == nil {
+		return nil
+	}
+	previous, err := s.llmProxyStore.LocalEndpoint()
+	if err != nil {
+		s.logger.Warn("could not read the local LLM address agents were given", "err", err)
+		return nil
+	}
+	if previous == s.localLLMEndpoint {
+		return nil
+	}
+	sessions, err := s.List(ctx, ListFilter{IncludeAll: true})
+	if err != nil {
+		s.logger.Warn("could not find the agents on the old local LLM address", "err", err)
+		return nil
+	}
+	var stopped []*Session
+	isEveryAgentStopped := true
+	for _, sess := range sessions {
+		sendsThroughDeepcove := sess.LoginMode == LoginWithLLMProxy || sess.LoginMode == LoginWithAPIKey
+		if sess.Runtime != RuntimeSandboxless || sess.Status != StatusRunning || !sendsThroughDeepcove {
+			continue
+		}
+		// One that will not stop keeps running, or the restart would put a second agent in its folder.
+		if err := s.stopSandboxToRestart(ctx, sess); err != nil {
+			isEveryAgentStopped = false
+			s.logger.Warn("could not stop an agent on the old local LLM address", "id", sess.ID, "err", err)
+			continue
+		}
+		s.logger.Info("restarting an agent for the new local LLM address", "id", sess.ID, "from", previous,
+			"to", s.localLLMEndpoint)
+		stopped = append(stopped, sess)
+	}
+	// Cleared when one kept running, so the next start tries again whichever address it has.
+	endpoint := s.localLLMEndpoint
+	if !isEveryAgentStopped {
+		endpoint = ""
+	}
+	if err := s.llmProxyStore.SaveLocalEndpoint(endpoint); err != nil {
+		s.logger.Warn("could not save the local LLM address agents were given", "err", err)
+	}
+	return stopped
+}
+
+// stopSandboxToRestart stops a session's sandbox and marks the session as waiting to restart.
+func (s *Service) stopSandboxToRestart(ctx context.Context, sess *Session) error {
+	runtime, err := s.runtimeByName(sess.Runtime)
+	if err != nil {
+		return err
+	}
+	// Bounded, since this runs before the node serves anything.
+	stopCtx, cancel := context.WithTimeout(ctx, tmuxTimeLimit)
+	defer cancel()
+	if err := runtime.Stop(stopCtx, sandbox.ID(sess.SandboxID)); err != nil {
+		return err
+	}
+	if err := s.repo.MarkStoppedBecause(ctx, placeholderOwner, sess.ID, StopReasonSandboxLost, time.Now().UTC()); err != nil {
+		return err
+	}
+	// As the row now reads, which RestartSessions compares against to see a Stop that came after.
+	sess.Status, sess.StopReason = StatusStopped, StopReasonSandboxLost
+	return nil
 }
 
 // SetLLMProxyStore wires persistence, so the API can change the proxy rather than only the flag.

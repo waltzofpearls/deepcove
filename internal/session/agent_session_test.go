@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,5 +155,21 @@ func TestBuildEntrypoint_RecordsHowSetupEnded(t *testing.T) {
 				t.Errorf("status = %q, want %q", got, tc.wantStatus)
 			}
 		})
+	}
+}
+
+func TestStopAgentSessionLocked_KillsTheWindowsItsViewsShare(t *testing.T) {
+	svc, fake, _, _ := newTestService(t)
+	sess := &Session{ID: "s1", Runtime: runtimeFake, SandboxID: "sb1"}
+	fake.execResponses = []execResponse{{}, {exit: 1}}
+	if err := svc.stopAgentSessionLocked(context.Background(), sess); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	want := [][]string{
+		{"tmux", "kill-window", "-a", "-t", "deepcove-s1:", ";", "kill-window", "-t", "deepcove-s1:"},
+		{"tmux", "has-session", "-t", "deepcove-s1"},
+	}
+	if !slices.EqualFunc(fake.execCalls, want, slices.Equal[[]string]) {
+		t.Errorf("ran %v, want %v", fake.execCalls, want)
 	}
 }

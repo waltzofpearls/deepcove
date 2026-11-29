@@ -45,7 +45,7 @@ When there is more than one way, the dialog asks:
 | ------------- | -------------------------------------------------------------------------- |
 | Its own VM    | My shared login, Its own login, My API key, and LLM proxy if one is set up |
 | Shared VM     | The workspace VM's login, My API key, and LLM proxy if one is set up       |
-| No isolation  | The login on this machine, and LLM proxy if one is set up                  |
+| No isolation  | The login on this machine, My API key, and LLM proxy if one is set up      |
 
 To log in inside a session, run `/login` in Claude Code. In Codex, sign in with a device code, since a
 browser login cannot reach back into a VM.

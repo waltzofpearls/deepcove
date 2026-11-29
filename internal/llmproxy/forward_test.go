@@ -448,3 +448,168 @@ func TestForwarder_route(t *testing.T) {
 		})
 	}
 }
+
+func TestForwarder_LocalHandler(t *testing.T) {
+	type seen struct{ path, auth, apiKey, gateway string }
+	cases := []struct {
+		name        string
+		path        string
+		header      string
+		token       string
+		apiKey      APIKey
+		wantSession string
+		wantStatus  int
+		want        seen
+	}{
+		{
+			name: "claude code sends a bearer token", path: "/llm/v1/messages", header: "Authorization",
+			token: "Bearer " + AuthToken("claude-1"), wantSession: "claude-1",
+			want: seen{path: "/v1/messages", auth: "Bearer deepcove", gateway: "secret"},
+		},
+		{
+			name: "codex sends a bearer token", path: "/llm/v1/responses", header: "Authorization",
+			token: "Bearer " + AuthToken("codex-1"), wantSession: "codex-1",
+			want: seen{path: "/v1/responses", auth: "Bearer deepcove", gateway: "secret"},
+		},
+		{
+			name: "pi's anthropic provider sends x-api-key", path: "/llm/v1/messages", header: "X-Api-Key",
+			token: AuthToken("pi-1"), wantSession: "pi-1",
+			want: seen{path: "/v1/messages", auth: "Bearer deepcove", gateway: "secret"},
+		},
+		{
+			name: "a session on the API key goes to the provider with the key", path: "/llm/v1/messages",
+			header: "X-Api-Key", token: AuthToken("pi-2"), wantSession: "pi-2",
+			apiKey: APIKey{Key: "sk-real", Provider: Provider{KeyHeader: "X-Api-Key"}},
+			want:   seen{path: "/v1/messages", apiKey: "sk-real"},
+		},
+		{
+			name: "a request that names no session is refused", path: "/llm/v1/messages", header: "Authorization",
+			token: "Bearer sk-something-else", wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name: "a session deepcove does not know is refused", path: "/llm/v1/messages", header: "Authorization",
+			token: "Bearer " + AuthToken("unknown"), wantStatus: http.StatusBadGateway,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got seen
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = seen{r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("X-Gateway-Token")}
+			}))
+			defer upstream.Close()
+			apiKey := tc.apiKey
+			apiKey.Provider.URL = upstream.URL
+			var sessions []string
+			forwarder := NewForwarder(
+				func() Proxy {
+					return Proxy{URL: upstream.URL, Headers: http.Header{"X-Gateway-Token": {"secret"}}}
+				},
+				func(sessionID string) (APIKey, error) {
+					if sessionID == "unknown" {
+						return APIKey{}, errors.New("no such session")
+					}
+					return apiKey, nil
+				},
+				func() *http.Client { return nil },
+				nil,
+				func(sessionID, _, _ string) { sessions = append(sessions, sessionID) },
+			)
+			local := httptest.NewServer(forwarder.LocalHandler())
+			defer local.Close()
+
+			req, err := http.NewRequest(http.MethodPost, local.URL+tc.path, strings.NewReader("{}"))
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+			req.Header.Set(tc.header, tc.token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			_ = resp.Body.Close()
+
+			wantStatus := tc.wantStatus
+			if wantStatus == 0 {
+				wantStatus = http.StatusOK
+			}
+			if resp.StatusCode != wantStatus {
+				t.Errorf("status %d, want %d", resp.StatusCode, wantStatus)
+			}
+			if got != tc.want {
+				t.Errorf("the upstream saw %+v, want %+v", got, tc.want)
+			}
+			if tc.wantSession == "" && len(sessions) > 0 || tc.wantSession != "" && (len(sessions) != 1 || sessions[0] != tc.wantSession) {
+				t.Errorf("attributed to %v, want %q", sessions, tc.wantSession)
+			}
+		})
+	}
+}
+
+func TestForwarder_LocalHandlerOutlastsTheServerTimeout(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for _, part := range []string{"one ", "two ", "three"} {
+			_, _ = io.WriteString(w, part)
+			w.(http.Flusher).Flush()
+			time.Sleep(150 * time.Millisecond)
+		}
+	}))
+	defer upstream.Close()
+	forwarder := NewForwarder(func() Proxy { return Proxy{URL: upstream.URL} }, nil,
+		func() *http.Client { return nil }, nil, nil)
+	// The local listener ends a request after 30 seconds. A shorter limit here stands in for it.
+	local := httptest.NewUnstartedServer(forwarder.LocalHandler())
+	local.Config.WriteTimeout = 200 * time.Millisecond
+	local.Config.ReadTimeout = 200 * time.Millisecond
+	local.Start()
+	defer local.Close()
+
+	req, err := http.NewRequest(http.MethodPost, local.URL+"/llm/v1/messages", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+AuthToken("s1"))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	if string(body) != "one two three" {
+		t.Errorf("got %q, want the whole answer", body)
+	}
+}
+
+func TestForwarder_LocalHandlerLetsASlowUploadFinish(t *testing.T) {
+	var got int
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = len(body)
+	}))
+	defer upstream.Close()
+	forwarder := NewForwarder(func() Proxy { return Proxy{URL: upstream.URL} }, nil,
+		func() *http.Client { return nil }, nil, nil)
+	local := httptest.NewUnstartedServer(forwarder.LocalHandler())
+	local.Config.ReadTimeout = 200 * time.Millisecond
+	local.Start()
+	defer local.Close()
+
+	conn, err := net.Dial("tcp", local.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, _ = io.WriteString(conn, "POST /llm/v1/messages HTTP/1.1\r\nHost: local\r\n"+
+		"Authorization: Bearer "+AuthToken("s1")+"\r\nConnection: close\r\nContent-Length: 1000\r\n\r\n")
+	for range 10 {
+		_, _ = io.WriteString(conn, strings.Repeat("x", 100))
+		time.Sleep(40 * time.Millisecond)
+	}
+	_, _ = io.ReadAll(conn)
+	if got != 1000 {
+		t.Errorf("the proxy got %d of 1000 bytes", got)
+	}
+}

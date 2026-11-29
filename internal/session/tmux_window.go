@@ -207,6 +207,9 @@ func (s *Service) DeleteTmuxWindow(ctx context.Context, id, name string) error {
 	return nil
 }
 
+// tmuxTimeLimit is how long one tmux command may take.
+const tmuxTimeLimit = 3 * time.Second
+
 // execTmux runs `tmux <args...>` inside the session's sandbox and
 // returns stdout. Non-zero exit codes surface as errors with stderr
 // content included for diagnostic context; callers can match on the
@@ -221,7 +224,7 @@ func (s *Service) DeleteTmuxWindow(ctx context.Context, id, name string) error {
 // stderr pipe; Wait then never returns and the whole call hangs.
 // Concurrent drain is the standard fix.
 func (s *Service) execTmux(ctx context.Context, sess *Session, args ...string) ([]byte, error) {
-	execCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	execCtx, cancel := context.WithTimeout(ctx, tmuxTimeLimit)
 	defer cancel()
 
 	runtime, err := s.runtimeFor(sess)
@@ -253,8 +256,17 @@ func (s *Service) execTmux(ctx context.Context, sess *Session, args ...string) (
 		stderrBuf, stderrErr = io.ReadAll(proc.Stderr())
 	}()
 
-	exit, werr := proc.Wait(execCtx)
+	// Read to the end before Wait, which may close the output. The reads stop at the deadline, but not when
+	// ctx is cancelled: a search must outlive the browser that asked for it.
+	deadline, _ := execCtx.Deadline()
+	closeAtDeadline := time.AfterFunc(time.Until(deadline), func() {
+		_ = proc.Close()
+		_ = proc.Stdout().Close()
+		_ = proc.Stderr().Close()
+	})
+	defer closeAtDeadline.Stop()
 	wg.Wait()
+	exit, werr := proc.Wait(execCtx)
 
 	if werr != nil {
 		return nil, fmt.Errorf("wait tmux: %w", werr)

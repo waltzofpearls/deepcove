@@ -3,9 +3,12 @@ package session
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ---- pure helper tests ---------------------------------------------------
@@ -450,5 +453,81 @@ func TestCreateTmuxWindowStartsInTheWorkDir(t *testing.T) {
 	create := strings.Join(lister.execCalls[len(lister.execCalls)-1], " ")
 	if !strings.Contains(create, "-c "+workspaceDir+"/deepcove") {
 		t.Errorf("new-window did not start in the work dir: %s", create)
+	}
+}
+
+// waitClosesOutputProcess closes its output when waited on, as os/exec does, while its output is still on
+// the way.
+type waitClosesOutputProcess struct {
+	stdout *io.PipeReader
+}
+
+func newWaitClosesOutputProcess(stdout string) *waitClosesOutputProcess {
+	reader, writer := io.Pipe()
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = io.WriteString(writer, stdout)
+		_ = writer.Close()
+	}()
+	return &waitClosesOutputProcess{stdout: reader}
+}
+
+func (p *waitClosesOutputProcess) Stdout() io.ReadCloser { return p.stdout }
+func (p *waitClosesOutputProcess) Stderr() io.ReadCloser {
+	return io.NopCloser(strings.NewReader(""))
+}
+func (p *waitClosesOutputProcess) Stdin() io.WriteCloser { return nil }
+func (p *waitClosesOutputProcess) Wait(context.Context) (int, error) {
+	_ = p.stdout.CloseWithError(os.ErrClosed)
+	return 0, nil
+}
+func (p *waitClosesOutputProcess) Signal(os.Signal) error      { return nil }
+func (p *waitClosesOutputProcess) Resize(uint16, uint16) error { return nil }
+func (p *waitClosesOutputProcess) Close() error                { return p.stdout.Close() }
+
+func TestService_execTmux_ReadsTheOutputBeforeWaiting(t *testing.T) {
+	svc, fake, _, _ := newTestService(t)
+	sess := &Session{ID: "s1", Runtime: runtimeFake, SandboxID: "sb1"}
+	fake.execResponses = []execResponse{{process: newWaitClosesOutputProcess("@1 agent")}}
+
+	got, err := svc.execTmux(context.Background(), sess, "list-windows")
+	if err != nil || string(got) != "@1 agent" {
+		t.Errorf("got %q, %v; want the whole output", got, err)
+	}
+}
+
+// heldOutputProcess never ends its output on its own, like a tmux whose pipe a stray child still holds.
+// Only closing the reader ends a read.
+type heldOutputProcess struct {
+	stdout *io.PipeReader
+}
+
+func (p *heldOutputProcess) Stdout() io.ReadCloser { return p.stdout }
+func (p *heldOutputProcess) Stderr() io.ReadCloser {
+	return io.NopCloser(strings.NewReader(""))
+}
+func (p *heldOutputProcess) Stdin() io.WriteCloser             { return nil }
+func (p *heldOutputProcess) Wait(context.Context) (int, error) { return 0, nil }
+func (p *heldOutputProcess) Signal(os.Signal) error            { return nil }
+func (p *heldOutputProcess) Resize(uint16, uint16) error       { return nil }
+func (p *heldOutputProcess) Close() error                      { return nil }
+
+func TestService_execTmux_StopsAtTheCallersDeadline(t *testing.T) {
+	svc, fake, _, _ := newTestService(t)
+	sess := &Session{ID: "s1", Runtime: runtimeFake, SandboxID: "sb1"}
+	stdout, _ := io.Pipe()
+	fake.execResponses = []execResponse{{process: &heldOutputProcess{stdout: stdout}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	returned := make(chan struct{})
+	go func() {
+		_, _ = svc.execTmux(ctx, sess, "list-windows")
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("execTmux still runs a second after a 200ms deadline")
 	}
 }

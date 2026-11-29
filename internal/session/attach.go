@@ -143,7 +143,14 @@ func (s *Service) handleAttach(w http.ResponseWriter, r *http.Request) {
 
 	// The agent's session can be missing: its background start failed, or the machine rebooted.
 	// Idempotent, so just create it rather than fail the attach.
-	if err := s.startAgentSession(setupCtx, sess, s.sessionWorkDir(sess)); err != nil {
+	// Locked until the view exists, so a restart cannot miss it.
+	unlock, err := s.lockAgent(setupCtx, sess.ID)
+	if err != nil {
+		cancelSetup()
+		writeErrorCode(w, http.StatusInternalServerError, codeInternal, "view session setup: "+err.Error())
+		return
+	}
+	if err := s.startAgentSessionLocked(setupCtx, sess, s.sessionWorkDir(sess)); err != nil {
 		s.logger.Warn("attach: could not ensure the agent session", "id", id, "err", err)
 	}
 	// Only `deepcove connect` asks for it, so its tabs match the web's. The web opens the shell tab
@@ -155,9 +162,9 @@ func (s *Service) handleAttach(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, err := s.execTmux(setupCtx, sess,
-		"new-session", "-d", "-s", viewSession, "-t", tmuxSessionName(sess.ID),
-	); err != nil {
+	_, err = s.execTmux(setupCtx, sess, "new-session", "-d", "-s", viewSession, "-t", tmuxSessionName(sess.ID))
+	unlock()
+	if err != nil {
 		cancelSetup()
 		s.logger.Warn("attach: view session setup failed", "id", id, "err", err)
 		writeErrorCode(w, http.StatusInternalServerError, codeInternal, "view session setup: "+err.Error())
