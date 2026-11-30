@@ -11,7 +11,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/waltzofpearls/deepcove/internal/db"
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 )
@@ -90,6 +92,9 @@ func TestMachineEnvironmentCarriesNoAgentCredentials(t *testing.T) {
 
 func TestAgentLaunchCommand(t *testing.T) {
 	forwarding := forwardingSandbox{newFakeSandbox()}
+	onThisMachine := &fakeProvisioner{
+		fakeSandbox: newFakeSandbox(), workDir: "/data/sandboxless/workspaces/s1", launch: []string{"agent-launch"},
+	}
 	codexClears := []string{
 		"env", "-u", "OPENAI_API_KEY", "-u", "OPENAI_BASE_URL", "-u", "CODEX_API_KEY", "-u", "CODEX_ACCESS_TOKEN",
 		"-u", "DEEPCOVE_LLM_BASE_URL", "-u", "DEEPCOVE_LLM_TOKEN", "DEEPCOVE_SESSION_ID=s1",
@@ -168,6 +173,36 @@ func TestAgentLaunchCommand(t *testing.T) {
 			},
 		},
 		{
+			name:     "no sandbox sends claude code to deepcove's local address for the proxy",
+			proxyURL: "http://100.75.35.244:9000",
+			runtime:  onThisMachine,
+			mode:     LoginWithLLMProxy,
+			want: []string{
+				"env", "-u", "ANTHROPIC_API_KEY", "-u", "ANTHROPIC_AUTH_TOKEN", "-u", "ANTHROPIC_BASE_URL",
+				"DEEPCOVE_SESSION_ID=s1",
+				"ANTHROPIC_BASE_URL=http://127.0.0.1:9000/llm", "ANTHROPIC_AUTH_TOKEN=deepcove-s1", "agent-launch",
+			},
+		},
+		{
+			name:     "no sandbox sends codex to deepcove's local address for the proxy",
+			agent:    "codex",
+			proxyURL: "http://100.75.35.244:9000",
+			runtime:  onThisMachine,
+			mode:     LoginWithLLMProxy,
+			want: append(slices.Clone(codexClears),
+				"DEEPCOVE_LLM_BASE_URL=http://127.0.0.1:9000/llm", "DEEPCOVE_LLM_TOKEN=deepcove-s1", "agent-launch"),
+		},
+		{
+			name:    "no sandbox sends the API key's requests to deepcove's local address, which adds the key",
+			runtime: onThisMachine,
+			mode:    LoginWithAPIKey,
+			want: []string{
+				"env", "-u", "ANTHROPIC_API_KEY", "-u", "ANTHROPIC_AUTH_TOKEN", "-u", "ANTHROPIC_BASE_URL",
+				"DEEPCOVE_SESSION_ID=s1",
+				"ANTHROPIC_BASE_URL=http://127.0.0.1:9000/llm", "ANTHROPIC_AUTH_TOKEN=deepcove-s1", "agent-launch",
+			},
+		},
+		{
 			name: "no hop to add the API key leaves the agent on its own login",
 			mode: LoginWithAPIKey,
 			want: []string{
@@ -180,6 +215,7 @@ func TestAgentLaunchCommand(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, fake, _, _ := newTestService(t)
 			svc.SetLLMProxyURL(tc.proxyURL)
+			svc.SetLocalLLMEndpoint("http://127.0.0.1:9000/llm")
 			runtime := tc.runtime
 			if runtime == nil {
 				runtime = fake
@@ -270,9 +306,10 @@ type forwardingSandbox struct {
 
 func (forwardingSandbox) LLMEndpoint() string { return "http://127.0.0.1:9100" }
 
-func TestLLMProxyEndpoint(t *testing.T) {
+func TestService_llmProxyEndpoint(t *testing.T) {
 	plain := newFakeSandbox()
 	forwarding := forwardingSandbox{newFakeSandbox()}
+	onThisMachine := &fakeProvisioner{fakeSandbox: newFakeSandbox(), workDir: "/data/sandboxless/workspaces/s1"}
 	cases := []struct {
 		name     string
 		runtime  sandbox.Sandbox
@@ -295,10 +332,19 @@ func TestLLMProxyEndpoint(t *testing.T) {
 			proxyURL: "http://100.75.35.244:9000",
 			want:     "http://127.0.0.1:9100",
 		},
+		{
+			name:     "no sandbox goes through deepcove's local address, which adds the headers",
+			runtime:  onThisMachine,
+			proxyURL: "http://100.75.35.244:9000",
+			want:     "http://127.0.0.1:9000/llm",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := llmProxyEndpoint(tc.runtime, tc.proxyURL); got != tc.want {
+			svc, _, _, _ := newTestService(t)
+			svc.SetLocalLLMEndpoint("http://127.0.0.1:9000/llm")
+			svc.SetLLMProxyURL(tc.proxyURL)
+			if got := svc.llmProxyEndpoint(tc.runtime); got != tc.want {
 				t.Errorf("endpoint = %q, want %q", got, tc.want)
 			}
 		})
@@ -917,6 +963,84 @@ func TestLLMProxyTestVerdict(t *testing.T) {
 			}
 			if got := llmProxyTestVerdict(border0, resp); got != tc.want {
 				t.Errorf("verdict = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestService_StopAgentsOnAMovedLLMEndpoint(t *testing.T) {
+	const oldEndpoint, newEndpoint = "http://127.0.0.1:9077/llm", "http://127.0.0.1:9078/llm"
+	cases := []struct {
+		name        string
+		saved       string
+		stopErr     error
+		wantRestart []string
+		wantSaved   string
+	}{
+		{name: "the same address restarts nothing", saved: newEndpoint, wantSaved: newEndpoint},
+		{
+			name: "a moved address restarts the running agents that send through deepcove", saved: oldEndpoint,
+			wantRestart: []string{"proxy"}, wantSaved: newEndpoint,
+		},
+		{
+			name: "an agent that will not stop keeps running, for the next start", saved: oldEndpoint,
+			stopErr: errors.New("stuck"),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			provisioner := &fakeProvisioner{fakeSandbox: newFakeSandbox(), workDir: "/data/sandboxless/workspaces/s1"}
+			provisioner.stopErr = tc.stopErr
+			database := db.OpenForTest(t)
+			svc := newServiceWithNamedRuntime(t, database, provisioner, RuntimeSandboxless)
+			store := NewDuckDBLLMProxyStore(database)
+			svc.SetLLMProxyStore(store)
+			svc.SetLocalLLMEndpoint(newEndpoint)
+			if err := store.SaveLocalEndpoint(tc.saved); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			seeds := []struct {
+				id     string
+				mode   LoginMode
+				status Status
+			}{
+				{"proxy", LoginWithLLMProxy, StatusRunning},
+				{"own-login", LoginInSession, StatusRunning},
+				{"stopped", LoginWithLLMProxy, StatusStopped},
+			}
+			for _, seed := range seeds {
+				provisioner.created[sandbox.ID("sb-"+seed.id)] = sandbox.SandboxSpec{}
+				err := svc.repo.Insert(ctx, &Session{
+					ID: seed.id, Name: seed.id, Agent: "claude", SandboxID: "sb-" + seed.id,
+					Runtime: RuntimeSandboxless, OwnerEmail: placeholderOwner, Status: seed.status,
+					LoginMode: seed.mode, CreatedAt: now, UpdatedAt: now, LastActivityAt: now,
+				})
+				if err != nil {
+					t.Fatalf("seed %s: %v", seed.id, err)
+				}
+			}
+
+			var restart []string
+			for _, sess := range svc.StopAgentsOnAMovedLLMEndpoint(ctx) {
+				restart = append(restart, sess.ID)
+				if !provisioner.stopped[sandbox.ID(sess.SandboxID)] || !waitsToRestart(sess.StopReason) {
+					t.Errorf("%s is queued without being stopped first", sess.ID)
+				}
+			}
+
+			if !slices.Equal(restart, tc.wantRestart) {
+				t.Errorf("queued %v to restart, want %v", restart, tc.wantRestart)
+			}
+			if len(tc.wantRestart) > 0 && !provisioner.stopHadDeadline {
+				t.Error("the stop had no time limit")
+			}
+			if after, _ := svc.Get(ctx, "proxy"); len(tc.wantRestart) == 0 && after.Status != StatusRunning {
+				t.Errorf("status = %s, want running", after.Status)
+			}
+			if saved, _ := store.LocalEndpoint(); saved != tc.wantSaved {
+				t.Errorf("saved %q, want %q", saved, tc.wantSaved)
 			}
 		})
 	}

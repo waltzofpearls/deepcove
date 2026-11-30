@@ -35,16 +35,17 @@ func (s *Service) checkLoginMode(mode LoginMode, agent AgentSpec, runtime sandbo
 	if !slices.Contains(agent.LoginModes, mode) {
 		return fmt.Errorf("%w: %s cannot log in with %q", ErrInvalidInput, agent.Name, mode)
 	}
-	_, forwards := runtime.(sandbox.LLMForwarder)
+	isSandboxless := workDirIsOnThisMachine(runtime)
+	forwards := s.hostLLMEndpoint(runtime) != ""
 	switch mode {
 	case LoginShared:
 		// The workspace VM's login is the machine's, so any session on it may ask for it.
-		if !forwards && !onWorkspaceVM {
+		if isSandboxless && !onWorkspaceVM {
 			return fmt.Errorf("%w: a session with no sandbox uses the login already on its machine", ErrInvalidInput)
 		}
 	case LoginWithAPIKey:
 		if !forwards {
-			return fmt.Errorf("%w: a session with no sandbox cannot use the saved API key", ErrInvalidInput)
+			return fmt.Errorf("%w: this runtime cannot add the saved API key on the way out", ErrInvalidInput)
 		}
 		key := ""
 		if s.sharedLoginStore != nil {
@@ -61,9 +62,10 @@ func (s *Service) checkLoginMode(mode LoginMode, agent AgentSpec, runtime sandbo
 		if proxy.URL == "" {
 			return fmt.Errorf("%w: this node has no LLM proxy. Add one in Settings", ErrInvalidInput)
 		}
-		// With no sandbox the agent calls the proxy itself, so nothing on the way can add them.
+		// A runtime the host cannot forward for has its agent call the proxy itself, so nothing on the way
+		// can add them.
 		if !forwards && len(proxy.Headers) > 0 {
-			return fmt.Errorf("%w: a session with no sandbox can't send the LLM proxy's headers", ErrInvalidInput)
+			return fmt.Errorf("%w: this runtime cannot add the LLM proxy's headers", ErrInvalidInput)
 		}
 	}
 	return nil
@@ -183,6 +185,26 @@ func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.AP
 	if sess.SandboxID != string(sandboxID) {
 		return llmproxy.APIKey{}, fmt.Errorf("session %s does not run on this VM", sessionID)
 	}
+	return s.apiKeyForSession(sess)
+}
+
+// APIKeyForSessionWithoutSandbox is the key the host adds to requests from a session with no sandbox,
+// which reach it on deepcove's local address. A session in a VM is refused, since it has a channel of
+// its own.
+func (s *Service) APIKeyForSessionWithoutSandbox(sessionID string) (llmproxy.APIKey, error) {
+	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
+	if err != nil {
+		return llmproxy.APIKey{}, err
+	}
+	if sess.Runtime != RuntimeSandboxless {
+		return llmproxy.APIKey{}, fmt.Errorf("session %s runs in a sandbox, which has its own way out", sessionID)
+	}
+	return s.apiKeyForSession(sess)
+}
+
+// apiKeyForSession is the user's key with the provider of the session's agent, or an empty key when the
+// session does not log in with one.
+func (s *Service) apiKeyForSession(sess *Session) (llmproxy.APIKey, error) {
 	if sess.LoginMode != LoginWithAPIKey {
 		return llmproxy.APIKey{}, nil
 	}

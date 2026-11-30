@@ -900,3 +900,44 @@ func TestHandleAttach_SearchStillRunningWhenTheBrowserLeaves(t *testing.T) {
 		t.Fatal("handleAttach did not return within 3s")
 	}
 }
+
+func TestHandleAttach_HoldsTheAgentLockUntilItsViewExists(t *testing.T) {
+	svc, fake, _, _ := newTestService(t)
+	sess := mustRunning(t, svc)
+	viewExists := make(chan struct{})
+	fake.execResponses = []execResponse{
+		{},                        // has-session
+		{stdoutAfter: viewExists}, // new-session for the view, still running
+		{},                        // attach
+		{},                        // the view's kill-session
+	}
+	fake.execCalls = nil
+	ts, done := newAttachTestServer(t, svc)
+	go func() {
+		ws, _, err := websocket.Dial(t.Context(), wsURL(t, ts.URL, "/api/sessions/"+sess.ID+"/attach"),
+			&websocket.DialOptions{Subprotocols: []string{AttachSubprotocol}})
+		if err == nil {
+			_ = ws.CloseNow()
+		}
+	}()
+	for deadline := time.Now().Add(3 * time.Second); ; runtime.Gosched() {
+		fake.mu.Lock()
+		isCreatingView := len(fake.execCalls) == 2
+		fake.mu.Unlock()
+		if isCreatingView {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the attach never got to creating its view")
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if unlock, err := svc.lockAgent(ctx, sess.ID); err == nil {
+		unlock()
+		t.Error("a restart could take the agent lock before the view exists, and miss the view")
+	}
+	close(viewExists)
+	<-done
+}

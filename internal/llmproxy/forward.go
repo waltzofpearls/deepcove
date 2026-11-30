@@ -38,17 +38,22 @@ const AuthTokenPrefix = "deepcove-"
 // AuthToken is the value one session's agent sends.
 func AuthToken(sessionID string) string { return AuthTokenPrefix + sessionID }
 
-// sessionFrom reads the session id back out, or "" when nothing recognisable is there.
+// sessionFrom reads the session id back out, or "" when nothing recognisable is there. Most agents send
+// their key as a bearer token, but an Anthropic style client, such as Pi's, sends it in X-Api-Key.
 func sessionFrom(h http.Header) string {
-	v := strings.TrimPrefix(h.Get("Authorization"), "Bearer ")
-	if !strings.HasPrefix(v, AuthTokenPrefix) {
-		return ""
+	for _, v := range []string{strings.TrimPrefix(h.Get("Authorization"), "Bearer "), h.Get("X-Api-Key")} {
+		if strings.HasPrefix(v, AuthTokenPrefix) {
+			return strings.TrimPrefix(v, AuthTokenPrefix)
+		}
 	}
-	return strings.TrimPrefix(v, AuthTokenPrefix)
+	return ""
 }
 
 // LLMEndpoint is what a sandbox uses instead of the provider's URL.
 func LLMEndpoint() string { return fmt.Sprintf("http://127.0.0.1:%d", LLMRequestPort) }
+
+// LocalPath is where an agent with no sandbox sends its LLM requests, on deepcove's own local address.
+const LocalPath = "/llm"
 
 // Provider is an agent vendor's API, where a session that logs in with the user's API key is sent.
 type Provider struct {
@@ -190,19 +195,35 @@ func (f *Forwarder) handler() http.Handler {
 	})
 }
 
+// LocalHandler answers an agent with no sandbox on deepcove's local listener. A request must name its
+// session. That server's 30 second limits are lifted, as for a VM: an upload or an answer can take minutes.
+func (f *Forwarder) LocalHandler() http.Handler {
+	forward := http.StripPrefix(LocalPath, f.handler())
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sessionFrom(r.Header) == "" {
+			writeProxyError(w, http.StatusUnauthorized, errors.New("the request names no deepcove session"))
+			return
+		}
+		controller := http.NewResponseController(w)
+		_ = controller.SetReadDeadline(time.Time{})
+		_ = controller.SetWriteDeadline(time.Time{})
+		forward.ServeHTTP(w, r)
+	})
+}
+
 // fail answers the agent and tells the host the same thing.
 func (f *Forwarder) fail(w http.ResponseWriter, err error) {
 	if f.onError != nil {
 		f.onError(err)
 	}
-	writeProxyError(w, err)
+	writeProxyError(w, http.StatusBadGateway, err)
 }
 
 // writeProxyError answers in the shape an agent expects, so the reason lands in its own error line
 // instead of looking like a dead connection.
-func writeProxyError(w http.ResponseWriter, err error) {
+func writeProxyError(w http.ResponseWriter, status int, err error) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusBadGateway)
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"error": map[string]string{
 			"type":    "deepcove_llm_proxy_error",

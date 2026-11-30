@@ -105,6 +105,9 @@ type Service struct {
 	llmProxyURL string
 	// llmProxyHeaders go on every request to that URL. Same lock.
 	llmProxyHeaders http.Header
+	// localLLMEndpoint is deepcove's own local address for LLM requests, where an agent with no sandbox
+	// sends them. Set once at start, before any agent launches.
+	localLLMEndpoint string
 	// llmProxyStore persists both. nil on a node whose proxy is set only by the flag.
 	llmProxyStore LLMProxyStore
 	// tailnetClient reaches a proxy that lives on the tailnet, for the reachability check. A function:
@@ -733,14 +736,32 @@ type sandboxRequest struct {
 	OnThisMachine bool
 }
 
-// llmProxyEndpoint is the address the agent calls. Inside a VM that is a localhost port the host
-// forwards from. Without forwarding it is the proxy's own address.
-func llmProxyEndpoint(runtime sandbox.Sandbox, proxyURL string) string {
+// SetLocalLLMEndpoint is deepcove's own local address for LLM requests, which forwards them the way a
+// VM's hop does. Call it before any agent with no sandbox launches.
+func (s *Service) SetLocalLLMEndpoint(endpoint string) { s.localLLMEndpoint = endpoint }
+
+// hostLLMEndpoint is where the agent sends LLM requests for the host to forward, adding the proxy's
+// headers or the API key on the way: the VM's own hop, or deepcove's local address for an agent with no
+// sandbox. Empty for a runtime the host cannot forward for.
+func (s *Service) hostLLMEndpoint(runtime sandbox.Sandbox) string {
+	if f, ok := runtime.(sandbox.LLMForwarder); ok {
+		return f.LLMEndpoint()
+	}
+	if workDirIsOnThisMachine(runtime) {
+		return s.localLLMEndpoint
+	}
+	return ""
+}
+
+// llmProxyEndpoint is the address the agent calls for the LLM proxy: the host's, or the proxy's own
+// address for a runtime the host cannot forward for.
+func (s *Service) llmProxyEndpoint(runtime sandbox.Sandbox) string {
+	proxyURL := s.LLMProxyURL()
 	if proxyURL == "" {
 		return ""
 	}
-	if f, ok := runtime.(sandbox.LLMForwarder); ok {
-		return f.LLMEndpoint()
+	if endpoint := s.hostLLMEndpoint(runtime); endpoint != "" {
+		return endpoint
 	}
 	return proxyURL
 }

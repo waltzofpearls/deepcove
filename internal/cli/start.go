@@ -19,6 +19,7 @@ import (
 	"github.com/waltzofpearls/deepcove/internal/config"
 	"github.com/waltzofpearls/deepcove/internal/connect"
 	"github.com/waltzofpearls/deepcove/internal/db"
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/session"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 	"github.com/waltzofpearls/deepcove/internal/tailnet"
@@ -138,6 +139,19 @@ func cmdStart(ctx context.Context, args []string) error {
 	sharedLoginStore := session.NewSharedLoginStore(sqlDB)
 	logins := sharedlogin.NewKeeper(sharedLoginStore, sharedlogin.Providers(&http.Client{Timeout: 30 * time.Second}))
 	sessionSvc.SetSharedLogins(logins, sharedLoginStore)
+	// Local TCP: SPA + runtime API, behind LocalGate, which answers only browsers that `deepcove open`
+	// unlocked. Listening comes before the runtimes, since an agent with no sandbox is told this address
+	// for its LLM requests when it starts, and the restarts below can start one.
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if isPortInUseError(err) {
+		return buildPortInUseErrorFrom(cfg.Addr, args)
+	}
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", cfg.Addr, err)
+	}
+	listenAddr := buildListenAddrFrom(cfg.Addr, ln.Addr())
+	localURL := middleware.LocalURL(listenAddr)
+	sessionSvc.SetLocalLLMEndpoint(localURL.JoinPath(llmproxy.LocalPath).String())
 	runtimes := registerRuntimes(sessionSvc, cfg, logins, logger, tailnetClient)
 	defer runtimes.close()
 	// Defers unwind in reverse: the lifetime ends first, on every return and not only a shutdown signal,
@@ -160,7 +174,10 @@ func cmdStart(ctx context.Context, args []string) error {
 	// Bring the session table back in line with what the runtimes are actually hosting, then restart what
 	// was running. VM sessions died with the previous process, so without this they all sit stopped.
 	// Must run AFTER the runtimes are registered, or there is nothing to ask.
-	if lost := sessionSvc.ReconcileSessions(ctx); len(lost) > 0 {
+	lost := sessionSvc.ReconcileSessions(ctx)
+	// After the agents with no sandbox are taken back, so each is stopped before it is restarted.
+	lost = append(lost, sessionSvc.StopAgentsOnAMovedLLMEndpoint(ctx)...)
+	if len(lost) > 0 {
 		// In the background: each VM takes seconds to boot, and the node should serve requests meanwhile.
 		sessionSvc.RestartSessionsInBackground(lost)
 	}
@@ -193,28 +210,36 @@ func cmdStart(ctx context.Context, args []string) error {
 	})
 	connectMgr.AutoStartIfEnabled()
 
-	// Local TCP: SPA + runtime API, behind LocalGate, which answers only browsers that `deepcove open`
-	// unlocked.
-	ln, err := net.Listen("tcp", cfg.Addr)
-	if isPortInUseError(err) {
-		return buildPortInUseErrorFrom(cfg.Addr, args)
-	}
-	if err != nil {
-		return fmt.Errorf("listen %s: %w", cfg.Addr, err)
-	}
-	listenAddr := buildListenAddrFrom(cfg.Addr, ln.Addr())
-	localURL := middleware.LocalURL(listenAddr)
 	localLogin, err := middleware.NewLocalLogin(cfg.DataDir, localURL)
 	if err != nil {
 		return err
 	}
+
+	// Only here, never on the tailnet: it is how an agent with no sandbox on this machine reaches its
+	// proxy or provider. LocalGate still turns away every other user on the machine.
+	logFailedLLMRequestFunc := func(err error) {
+		logger.Warn("llm proxy request failed", "err", err)
+	}
+	logLLMRequestFunc := func(sessionID, method, path string) {
+		logger.Info("llm proxy request", "session", sessionID, "method", method, "path", path)
+	}
+	localForwarder := llmproxy.NewForwarder(
+		sessionSvc.LLMProxy,
+		sessionSvc.APIKeyForSessionWithoutSandbox,
+		tailnetClient,
+		logFailedLLMRequestFunc,
+		logLLMRequestFunc,
+	)
+	localMux := http.NewServeMux()
+	localMux.Handle(llmproxy.LocalPath+"/", localForwarder.LocalHandler())
+	localMux.Handle("/", mux)
 
 	// Timeouts: even though this listener is local (127.0.0.1) by default, no-timeout net/http
 	// servers are a slowloris foot-gun and a curl --limit-rate against localhost is enough to
 	// lock up a goroutine indefinitely. ReadHeaderTimeout is the load-bearing one; the others
 	// bound long-lived but stalled streams.
 	srv := &http.Server{
-		Handler:           middleware.LocalGate(mux, localAllowedHosts(cfg.Addr), localURL, localLogin),
+		Handler:           middleware.LocalGate(localMux, localAllowedHosts(cfg.Addr), localURL, localLogin),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

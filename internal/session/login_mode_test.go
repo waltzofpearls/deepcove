@@ -22,7 +22,8 @@ func TestService_loginModeOrDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	vm := forwardingSandbox{newFakeSandbox()}
-	noSandbox := newFakeSandbox()
+	noSandbox := &fakeProvisioner{fakeSandbox: newFakeSandbox(), workDir: "/data/sandboxless/workspaces/s1"}
+	noForwarding := newFakeSandbox()
 	cases := []struct {
 		name          string
 		defaultMode   LoginMode
@@ -61,13 +62,23 @@ func TestService_loginModeOrDefault(t *testing.T) {
 			want:     LoginWithLLMProxy,
 		},
 		{
-			name:         "the LLM proxy with headers and no sandbox is refused",
+			name:         "the LLM proxy with headers and no sandbox",
 			asked:        LoginWithLLMProxy,
 			proxyURL:     "http://100.75.35.244:9000",
 			proxyHeaders: http.Header{"Border0-Token": {"b0"}},
 			runtime:      noSandbox,
+			want:         LoginWithLLMProxy,
+		},
+		{name: "the API key with no sandbox", asked: LoginWithAPIKey, apiKey: "sk-ant-1234", runtime: noSandbox, want: LoginWithAPIKey},
+		{
+			name:         "the LLM proxy with headers on a runtime the host cannot forward for is refused",
+			asked:        LoginWithLLMProxy,
+			proxyURL:     "http://100.75.35.244:9000",
+			proxyHeaders: http.Header{"Border0-Token": {"b0"}},
+			runtime:      noForwarding,
 			wantErr:      true,
 		},
+		{name: "the API key on a runtime the host cannot forward for is refused", asked: LoginWithAPIKey, apiKey: "sk-ant-1234", runtime: noForwarding, wantErr: true},
 		{name: "a mode the agent does not know is refused", asked: "magic", runtime: vm, wantErr: true},
 	}
 	for _, tc := range cases {
@@ -81,6 +92,7 @@ func TestService_loginModeOrDefault(t *testing.T) {
 			svc.sharedLoginStore = store
 			svc.SetLLMProxyURL(tc.proxyURL)
 			svc.SetLLMProxyHeaders(tc.proxyHeaders)
+			svc.SetLocalLLMEndpoint("http://127.0.0.1:9000/llm")
 
 			got, err := svc.loginModeOrDefault(tc.asked, agent, tc.runtime, tc.onWorkspaceVM)
 			if (err != nil) != tc.wantErr {
@@ -134,7 +146,8 @@ func TestService_SetLoginMode(t *testing.T) {
 		{body: `{"login_mode": "llm_proxy"}`, execs: restart, wantStatus: http.StatusOK, wantMode: LoginWithLLMProxy},
 		{body: `{"name": "renamed"}`, wantStatus: http.StatusOK, wantMode: LoginWithLLMProxy},
 		{body: `{"login_mode": "in_session"}`, execs: restart, wantStatus: http.StatusOK, wantMode: LoginInSession},
-		{body: `{"login_mode": "shared"}`, wantStatus: http.StatusBadRequest, wantMode: LoginInSession},
+		// No API key is saved, so the session cannot use one.
+		{body: `{"login_mode": "api_key"}`, wantStatus: http.StatusBadRequest, wantMode: LoginInSession},
 	}
 	for _, tc := range cases {
 		t.Run(tc.body, func(t *testing.T) {
@@ -205,6 +218,44 @@ func TestService_APIKeyFor(t *testing.T) {
 	}
 }
 
+func TestService_APIKeyForSessionWithoutSandbox(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, database := newTestService(t)
+	store := NewSharedLoginStore(database)
+	svc.sharedLoginStore = store
+	_ = store.SetAPIKey("claude", "sk-ant-1234")
+	svc.SetLocalLLMEndpoint("http://127.0.0.1:9000/llm")
+	root := t.TempDir()
+	svc.SetShareRoots(sandbox.ShareRoots{Allowed: []string{root}})
+	svc.RegisterRuntime(RuntimeSandboxless, &fakeProvisioner{fakeSandbox: newFakeSandbox(), workDir: root})
+	onThisMachine, err := svc.Create(ctx, CreateRequest{Agent: "claude", Runtime: RuntimeSandboxless, LoginMode: LoginWithAPIKey})
+	if err != nil {
+		t.Fatalf("create with no sandbox: %v", err)
+	}
+	inAVM, err := svc.Create(ctx, CreateRequest{Agent: "claude"})
+	if err != nil {
+		t.Fatalf("create in a VM: %v", err)
+	}
+	cases := []struct {
+		name      string
+		sessionID string
+		want      string
+		wantErr   bool
+	}{
+		{name: "a session with no sandbox gets its key", sessionID: onThisMachine.ID, want: "sk-ant-1234"},
+		{name: "a session in a VM is refused, it has its own way out", sessionID: inAVM.ID, wantErr: true},
+		{name: "an unknown session is refused", sessionID: "nobody", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := svc.APIKeyForSessionWithoutSandbox(tc.sessionID)
+			if (err != nil) != tc.wantErr || got.Key != tc.want {
+				t.Errorf("got %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestSetLoginMode_PutsTheAgentBackWhenTheRestartFails(t *testing.T) {
 	ctx := context.Background()
 	svc, fake, _, _ := newTestService(t)
@@ -214,7 +265,7 @@ func TestSetLoginMode_PutsTheAgentBackWhenTheRestartFails(t *testing.T) {
 
 	// kill, then a start that fails at new-session, then the start that puts it back.
 	fake.execResponses = []execResponse{
-		{exit: 0},            // kill-session
+		{exit: 0},            // kill-window
 		{exit: 1},            // has-session: the old agent is gone
 		{exit: 1},            // has-session: nothing running
 		{exit: 0},            // mkdir
@@ -294,7 +345,7 @@ func TestSetLoginMode_StopsTheOldAgentFirst(t *testing.T) {
 		name         string
 		execs        []execResponse
 		wantErr      bool
-		wantMode     LoginMode
+		wantMode     LoginMode // empty means the mode the session started with
 		wantNewAgent bool
 	}{
 		{
@@ -304,24 +355,21 @@ func TestSetLoginMode_StopsTheOldAgentFirst(t *testing.T) {
 			wantNewAgent: true,
 		},
 		{
-			name:     "the old agent is still running after the kill",
-			execs:    []execResponse{{exit: 1}, {exit: 0}},
-			wantErr:  true,
-			wantMode: LoginInSession,
+			name:    "the old agent is still running after the kill",
+			execs:   []execResponse{{exit: 1}, {exit: 0}},
+			wantErr: true,
 		},
 		{
 			// The old agent is gone but the check could not say so: it comes back the way it was.
 			name:         "the kill worked but the check failed",
 			execs:        []execResponse{{exit: 0}, {err: errTmuxBroken}, {exit: 1}, {exit: 0}, {exit: 0}, {exit: 0}},
 			wantErr:      true,
-			wantMode:     LoginInSession,
 			wantNewAgent: true,
 		},
 		{
-			name:     "tmux cannot be reached to check",
-			execs:    []execResponse{{err: errTmuxBroken}, {err: errTmuxBroken}},
-			wantErr:  true,
-			wantMode: LoginInSession,
+			name:    "tmux cannot be reached to check",
+			execs:   []execResponse{{err: errTmuxBroken}, {err: errTmuxBroken}, {err: errTmuxBroken}},
+			wantErr: true,
 		},
 	}
 	for _, tc := range cases {
@@ -338,8 +386,12 @@ func TestSetLoginMode_StopsTheOldAgentFirst(t *testing.T) {
 				t.Fatalf("err = %v, want an error: %v", err, tc.wantErr)
 			}
 			after, _ := svc.Get(ctx, sess.ID)
-			if after.LoginMode != tc.wantMode {
-				t.Errorf("login mode = %q, want %q: the row must match the agent that runs", after.LoginMode, tc.wantMode)
+			wantMode := tc.wantMode
+			if wantMode == "" {
+				wantMode = sess.LoginMode
+			}
+			if after.LoginMode != wantMode {
+				t.Errorf("login mode = %q, want %q: the row must match the agent that runs", after.LoginMode, wantMode)
 			}
 			startedOne := false
 			for _, call := range fake.execCalls {
@@ -409,7 +461,7 @@ func TestStartAgentSession_WaitsForALoginChange(t *testing.T) {
 
 func TestSetLoginMode_WaitsForTheSharedLogin(t *testing.T) {
 	tokenCheck := []string{"test", "-s", "/root/.claude/.credentials.json"}
-	stopped := []execResponse{{exit: 0}, {exit: 1}}                       // kill-session, then has-session: gone
+	stopped := []execResponse{{exit: 0}, {exit: 1}}                       // kill-window, then has-session: gone
 	started := []execResponse{{exit: 1}, {exit: 0}, {exit: 0}, {exit: 0}} // has-session, mkdir, new-session, set-option
 	cases := []struct {
 		name            string
@@ -549,7 +601,7 @@ func (c *cancelingSandbox) Exec(ctx context.Context, sandboxID sandbox.ID, spec 
 func TestSetLoginMode_FinishesWhenTheRequestGivesUp(t *testing.T) {
 	requestCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runtime := &cancelingSandbox{fakeSandbox: newFakeSandbox(), cancelOn: "kill-session", cancel: cancel}
+	runtime := &cancelingSandbox{fakeSandbox: newFakeSandbox(), cancelOn: "kill-window", cancel: cancel}
 	svc := newServiceWithRuntime(t, db.OpenForTest(t), runtime)
 	svc.SetLLMProxyURL("http://100.75.35.244:9000")
 	sess, err := svc.Create(context.Background(), CreateRequest{Agent: "claude"})
@@ -574,8 +626,8 @@ func TestPatch_RefusedLoginModeLeavesTheNameAlone(t *testing.T) {
 		wantStatus int
 		wantName   string
 	}{
-		// The fake runtime is no VM, so it cannot share.
-		{name: "a mode the session cannot use", body: `{"name": "renamed", "login_mode": "shared"}`, wantStatus: http.StatusBadRequest, wantName: "keep-me"},
+		// No API key is saved, so the session cannot use one.
+		{name: "a mode the session cannot use", body: `{"name": "renamed", "login_mode": "api_key"}`, wantStatus: http.StatusBadRequest, wantName: "keep-me"},
 		{name: "the mode it already has", body: `{"name": "renamed", "login_mode": "in_session"}`, wantStatus: http.StatusOK, wantName: "renamed"},
 	}
 	for _, tc := range cases {

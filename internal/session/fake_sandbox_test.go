@@ -32,10 +32,11 @@ type fakeSandbox struct {
 
 	// Hooks let an individual test inject a failure for a specific
 	// method. Nil means "succeed".
-	createErr  error
-	startErr   error
-	stopErr    error
-	destroyErr error
+	createErr       error
+	startErr        error
+	stopErr         error
+	stopHadDeadline bool
+	destroyErr      error
 
 	// execResponses is a FIFO queue of canned Exec results consumed
 	// in order. Test setup pushes one entry per expected Exec call;
@@ -72,6 +73,8 @@ type execResponse struct {
 	err    error
 	// stdoutAfter holds stdout back until it closes. One that never closes is a wedged guest.
 	stdoutAfter <-chan struct{}
+	// process is returned as it is, for a test that needs a process of its own.
+	process sandbox.Process
 }
 
 func newFakeSandbox() *fakeSandbox {
@@ -130,6 +133,7 @@ func (f *fakeSandbox) Stop(ctx context.Context, h sandbox.ID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "Stop")
+	_, f.stopHadDeadline = ctx.Deadline()
 	if f.stopErr != nil {
 		return f.stopErr
 	}
@@ -175,6 +179,9 @@ func (f *fakeSandbox) Exec(ctx context.Context, h sandbox.ID, cmd sandbox.ExecSp
 	f.execResponses = f.execResponses[1:]
 	if resp.err != nil {
 		return nil, resp.err
+	}
+	if resp.process != nil {
+		return resp.process, nil
 	}
 	proc := newScriptedProcess(resp.stdout, resp.stderr, resp.exit)
 	f.processes = append(f.processes, proc)

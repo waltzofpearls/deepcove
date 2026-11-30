@@ -52,7 +52,7 @@ export function loginChoices(
       );
     }
   }
-  if (allows('api_key') && place !== 'no_sandbox') {
+  if (allows('api_key')) {
     choices.push({
       mode: 'api_key',
       label: 'My API key',

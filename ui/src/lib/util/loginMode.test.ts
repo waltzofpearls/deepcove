@@ -46,7 +46,8 @@ describe('loginChoices', () => {
       name: 'no sandbox',
       place: 'no_sandbox',
       proxyUrl: 'http://proxy:9000',
-      want: ['in_session', 'llm_proxy'],
+      hasApiKey: true,
+      want: ['in_session', 'api_key', 'llm_proxy'],
     },
   ];
   for (const tc of cases) {
