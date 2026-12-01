@@ -82,6 +82,25 @@ func fakeHost(t *testing.T, facts hostSandboxFacts) {
 	t.Cleanup(func() { hostSandbox = real })
 }
 
+func TestAppArmorFixCommand(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "a plain path", source: "/data/deepcove.apparmor", want: "sudo cp -- '/data/deepcove.apparmor' "},
+		{name: "a space", source: "/my data/deepcove.apparmor", want: "sudo cp -- '/my data/deepcove.apparmor' "},
+		{name: "an apostrophe", source: "/it's/deepcove.apparmor", want: `sudo cp -- '/it'\''s/deepcove.apparmor' `},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := AppArmorFixCommand(tc.source); !strings.HasPrefix(got, tc.want) {
+				t.Errorf("got %q, want it to start with %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCheckHelpersCanStart(t *testing.T) {
 	cases := []struct {
 		name    string
