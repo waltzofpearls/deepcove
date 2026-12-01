@@ -67,8 +67,10 @@ func HelperSandboxesNeedAppArmor() bool {
 
 // AppArmorFixCommand is what a root shell runs to load the profile deepcove left at source.
 func AppArmorFixCommand(source string) string {
-	return fmt.Sprintf("sudo cp %s %s && sudo apparmor_parser -r %s",
-		source, InstalledAppArmorProfile, InstalledAppArmorProfile)
+	// Quoted for sh: a data folder can have a space or an apostrophe in its path.
+	quoted := "'" + strings.ReplaceAll(source, "'", `'\''`) + "'"
+	return fmt.Sprintf("sudo cp -- %s %s && sudo apparmor_parser -r %s",
+		quoted, InstalledAppArmorProfile, InstalledAppArmorProfile)
 }
 
 // checkHelpersCanStart refuses a boot passt and virtiofsd cannot survive: namespaces are restricted, the
