@@ -7,7 +7,7 @@ Every session has two terminals, and the switch at the top of the session picks 
 
 | Tab   | What it is                                                          |
 | ----- | ------------------------------------------------------------------- |
-| Agent | The agent, such as Claude Code or Codex                             |
+| Agent | The agent, such as Claude Code, Codex or Pi                         |
 | Shell | A plain shell in the same VM, starting in the session's work folder |
 | Split | Both side by side. Only on a wide screen                            |
 

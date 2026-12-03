@@ -9,7 +9,7 @@ Run `deepcove <command> -h` for a command's flags.
 
 | Command                   | What it does                                                             |
 | ------------------------- | ------------------------------------------------------------------------ |
-| `deepcove claude`         | Creates a Claude Code session. `deepcove codex` creates a Codex one      |
+| `deepcove claude`         | Creates a Claude Code session. `deepcove codex` and `deepcove pi` too    |
 | `deepcove ls`             | Lists running sessions on all your machines. `-a` adds stopped ones      |
 | `deepcove connect <name>` | [Connects](/use-it/connect/) to a session. `--shell` starts on the shell |
 

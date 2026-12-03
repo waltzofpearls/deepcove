@@ -29,9 +29,17 @@ type sharedLoginView struct {
 }
 
 func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
-	status, err := s.sharedLogins.Status(agent)
+	spec, err := resolveAgent(agent)
 	if err != nil {
 		return sharedLoginView{}, err
+	}
+	// An agent with no login to share, such as Pi, still has the other login choices.
+	var status sharedlogin.Status
+	if slices.Contains(spec.LoginModes, LoginShared) {
+		status, err = s.sharedLogins.Status(agent)
+		if err != nil {
+			return sharedLoginView{}, err
+		}
 	}
 	mode, err := s.sharedLoginStore.DefaultLoginMode(agent)
 	if err != nil {

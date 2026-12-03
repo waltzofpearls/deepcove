@@ -125,6 +125,17 @@ func TestAgentLaunchCommand(t *testing.T) {
 				"DEEPCOVE_LLM_BASE_URL=http://100.75.35.244:9000", "DEEPCOVE_LLM_TOKEN=deepcove-s1", sandbox.SandboxedAgentLaunchPath("codex")),
 		},
 		{
+			name:     "Pi with no sandbox reaches the proxy through this node",
+			agent:    "pi",
+			proxyURL: "http://100.75.35.244:9000",
+			runtime:  onThisMachine,
+			mode:     LoginWithLLMProxy,
+			want: []string{
+				"env", "-u", "DEEPCOVE_LLM_BASE_URL", "-u", "DEEPCOVE_LLM_TOKEN", "DEEPCOVE_SESSION_ID=s1",
+				"DEEPCOVE_LLM_BASE_URL=http://127.0.0.1:9000/llm", "DEEPCOVE_LLM_TOKEN=deepcove-s1", "agent-launch",
+			},
+		},
+		{
 			name:    "a session that wants nothing is cleared of any address the machine carries",
 			runtime: forwarding,
 			want: []string{

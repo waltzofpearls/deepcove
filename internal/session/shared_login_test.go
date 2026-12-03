@@ -47,6 +47,7 @@ func TestSharedLoginEndpoints(t *testing.T) {
 	}{
 		{name: "status", method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
 		{name: "status of an agent that cannot share", method: http.MethodGet, path: "/api/shared-logins/codex", wantStatus: http.StatusNotFound, wantShared: "a"},
+		{name: "status of an agent with no login to share", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
 		{name: "status on a node that shares nothing", noKeeper: true, method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusNotFound, wantShared: "a"},
 		{name: "switch", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/switch", wantStatus: http.StatusOK, wantShared: "b"},
 		{name: "keep", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/keep", wantStatus: http.StatusOK, wantShared: "a"},

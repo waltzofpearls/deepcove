@@ -70,6 +70,17 @@ describe('loginChoices', () => {
     expect(got.map((choice) => choice.mode)).toEqual(['in_session']);
   });
 
+  it('keeps its own login on the workspace VM for an agent with no login to share', () => {
+    const pi = { login_modes: ['in_session', 'llm_proxy'] as LoginMode[], login_hint: '' };
+    const got = loginChoices(pi, 'workspace_vm', {
+      proxyUrl: 'http://proxy:9000',
+      hasApiKey: false,
+      apiKeyEnding: '',
+    });
+    expect(got.map((choice) => choice.mode)).toEqual(['in_session', 'llm_proxy']);
+    expect(got[0].label).toBe("The workspace VM's login");
+  });
+
   it('tells you how to log in to this agent inside the session', () => {
     const codex = {
       login_modes: ['in_session'] as LoginMode[],

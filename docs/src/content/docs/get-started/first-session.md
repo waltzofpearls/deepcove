@@ -8,7 +8,7 @@ description: Create a session, pick where it runs, and log the agent in.
    last VM choice on this machine, or else on its own VM wherever VMs can run. Click **Change** to pick
    another place or another size. The first VM on a machine needs a one-time download, so click **Set up**
    if you see it.
-3. Pick an **Agent**: Claude Code or Codex.
+3. Pick an **Agent**: Claude Code, Codex or Pi.
 4. Pick a **Work folder**. The agent works there with your real files.
 5. Click **Create session**. The first time, it says **Download & create**, since the agent's image is
    downloaded first.
@@ -49,6 +49,9 @@ When there is more than one way, the dialog asks:
 
 To log in inside a session, run `/login` in Claude Code. In Codex, sign in with a device code, since a
 browser login cannot reach back into a VM.
+
+Pi logs in to the model providers you choose, so it has two ways: its own `/login` inside the session, and
+the LLM proxy if one is set up.
 
 ## Pick a size
 

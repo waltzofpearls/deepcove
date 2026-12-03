@@ -31,6 +31,13 @@ export function loginChoices(
         label: "The workspace VM's login",
         detail: 'Every session on this VM uses one login, set by your default in Settings.',
       });
+    } else if (allows('in_session')) {
+      // An agent with no login to share, such as Pi, still has its own, which the VM's sessions share.
+      choices.push({
+        mode: 'in_session',
+        label: "The workspace VM's login",
+        detail: `Every session on this VM uses one login. ${agent.login_hint}`,
+      });
     }
   } else {
     if (allows('shared') && place === 'session_vm') {
