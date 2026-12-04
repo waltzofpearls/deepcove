@@ -616,3 +616,45 @@ func TestForwarder_LocalHandlerLetsASlowUploadFinish(t *testing.T) {
 		t.Errorf("the proxy got %d of 1000 bytes", got)
 	}
 }
+
+func TestForwarder_ResponseStartsBeforeTheUploadEnds(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The provider responds after the first half, then reads the rest.
+		_ = http.NewResponseController(w).EnableFullDuplex()
+		firstHalf := make([]byte, 5)
+		_, _ = io.ReadFull(r.Body, firstHalf)
+		_, _ = io.WriteString(w, "early ")
+		w.(http.Flusher).Flush()
+		rest, _ := io.ReadAll(r.Body)
+		_, _ = io.WriteString(w, string(firstHalf)+string(rest))
+	}))
+	defer upstream.Close()
+	forwarder := NewForwarder(func() Proxy { return Proxy{URL: upstream.URL} }, nil,
+		func() *http.Client { return nil }, nil, nil)
+	local := httptest.NewServer(forwarder.LocalHandler())
+	defer local.Close()
+
+	conn, err := net.Dial("tcp", local.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.WriteString(conn, "POST /llm/v1/messages HTTP/1.1\r\nHost: local\r\n"+
+		"Authorization: Bearer "+AuthToken("s1")+"\r\nContent-Length: 10\r\n\r\nfirst")
+	// The second half is sent only once the response has started, so the two have to overlap.
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("the response did not start before the upload ended: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	started := make([]byte, len("early "))
+	if _, err := io.ReadFull(resp.Body, started); err != nil {
+		t.Fatalf("the response did not start before the upload ended: %v", err)
+	}
+	_, _ = io.WriteString(conn, "-rest")
+	rest, err := io.ReadAll(resp.Body)
+	if err != nil || string(rest) != "first-rest" {
+		t.Errorf("the response ended with %q, %v; want the whole upload echoed back", rest, err)
+	}
+}

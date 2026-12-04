@@ -194,6 +194,8 @@ func (f *Forwarder) handler() http.Handler {
 		if f.onRequest != nil {
 			f.onRequest(sessionID, r.Method, r.URL.Path)
 		}
+		// Without this, Go closes the request when the response starts, which can cut both short.
+		_ = http.NewResponseController(w).EnableFullDuplex()
 		f.proxy.ServeHTTP(w, r.WithContext(withRoute(r.Context(), to)))
 	})
 }
