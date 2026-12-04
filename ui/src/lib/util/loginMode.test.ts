@@ -81,6 +81,20 @@ describe('loginChoices', () => {
     expect(got[0].label).toBe("The workspace VM's login");
   });
 
+  it('says where to save the key for an agent with no key field of its own', () => {
+    const pi = {
+      login_modes: ['in_session', 'api_key'] as LoginMode[],
+      login_hint: '',
+      api_key_setup: 'Add an API key under Claude Code login or Codex login in Settings.',
+    };
+    const got = loginChoices(pi, 'session_vm', {
+      proxyUrl: '',
+      hasApiKey: false,
+      apiKeyEnding: '',
+    });
+    expect(got[1].unavailable).toBe(pi.api_key_setup);
+  });
+
   it('tells you how to log in to this agent inside the session', () => {
     const codex = {
       login_modes: ['in_session'] as LoginMode[],

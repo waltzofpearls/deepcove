@@ -412,7 +412,10 @@ func TestForwarder_route(t *testing.T) {
 						Headers: tc.proxyHeaders,
 					}
 				},
-				func(sessionID string) (APIKey, error) {
+				func(sessionID, tokenHeader string) (APIKey, error) {
+					if tokenHeader != "Authorization" {
+						t.Errorf("the session was named in %q, want Authorization", tokenHeader)
+					}
 					if sessionID == "broken" {
 						return APIKey{}, errors.New("no API key is saved")
 					}
@@ -505,7 +508,7 @@ func TestForwarder_LocalHandler(t *testing.T) {
 				func() Proxy {
 					return Proxy{URL: upstream.URL, Headers: http.Header{"X-Gateway-Token": {"secret"}}}
 				},
-				func(sessionID string) (APIKey, error) {
+				func(sessionID, _ string) (APIKey, error) {
 					if sessionID == "unknown" {
 						return APIKey{}, errors.New("no such session")
 					}

@@ -50,8 +50,22 @@ When there is more than one way, the dialog asks:
 To log in inside a session, run `/login` in Claude Code. In Codex, sign in with a device code, since a
 browser login cannot reach back into a VM.
 
-Pi logs in to the model providers you choose, so it has two ways: its own `/login` inside the session, and
-the LLM proxy if one is set up.
+Pi logs in to the model providers you choose, so it has no shared login. It has its own `/login` inside
+the session, **My API key**, and the LLM proxy if one is set up.
+
+### API keys for Pi
+
+Pi has no API key of its own. It uses the keys you save for Claude Code and Codex:
+
+1. Open **Settings**.
+2. Under **Claude Code login**, type your Anthropic key in **API key** and click **Save**. Pi uses it for
+   Claude models.
+3. Under **Codex login**, type your OpenAI key in **API key** and click **Save**. Pi uses it for OpenAI
+   models.
+4. In **New session**, pick **Pi**, then **My API key**.
+
+One of the two keys is enough. Keys are saved per machine, so save them on the machine the session runs
+on. A key never enters a session.
 
 ## Pick a size
 
