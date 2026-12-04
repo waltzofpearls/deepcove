@@ -38,15 +38,17 @@ const AuthTokenPrefix = "deepcove-"
 // AuthToken is the value one session's agent sends.
 func AuthToken(sessionID string) string { return AuthTokenPrefix + sessionID }
 
-// sessionFrom reads the session id back out, or "" when nothing recognisable is there. Most agents send
-// their key as a bearer token, but an Anthropic style client, such as Pi's, sends it in X-Api-Key.
-func sessionFrom(h http.Header) string {
-	for _, v := range []string{strings.TrimPrefix(h.Get("Authorization"), "Bearer "), h.Get("X-Api-Key")} {
-		if strings.HasPrefix(v, AuthTokenPrefix) {
-			return strings.TrimPrefix(v, AuthTokenPrefix)
-		}
+// sessionFrom reads the session id back out, and the header it came in, or "" when nothing recognisable
+// is there. Most agents send their key as a bearer token, but an Anthropic style client, such as Pi's,
+// sends it in X-Api-Key. The header is the one that provider takes its key in.
+func sessionFrom(h http.Header) (sessionID, tokenHeader string) {
+	if token := strings.TrimPrefix(h.Get("Authorization"), "Bearer "); strings.HasPrefix(token, AuthTokenPrefix) {
+		return strings.TrimPrefix(token, AuthTokenPrefix), "Authorization"
 	}
-	return ""
+	if token := h.Get("X-Api-Key"); strings.HasPrefix(token, AuthTokenPrefix) {
+		return strings.TrimPrefix(token, AuthTokenPrefix), "X-Api-Key"
+	}
+	return "", ""
 }
 
 // LLMEndpoint is what a sandbox uses instead of the provider's URL.
@@ -81,8 +83,9 @@ var errNoProxy = errors.New("no llm proxy is configured on this node")
 // Forwarder sends a guest's requests on to the proxy.
 type Forwarder struct {
 	configuredProxy func() Proxy
-	// apiKeyFor is the user's API key for a session that uses it, an empty key for any other.
-	apiKeyFor func(sessionID string) (APIKey, error)
+	// apiKeyFor is the user's API key for a session that uses it, an empty key for any other. tokenHeader
+	// is the header the request named its session in, which tells apart the providers of an agent with several.
+	apiKeyFor func(sessionID, tokenHeader string) (APIKey, error)
 	client    func() *http.Client
 	// onError records what the agent was told, so the same failure is visible on the host. Nil is quiet.
 	onError func(error)
@@ -96,7 +99,7 @@ type Forwarder struct {
 // all three can change while a VM runs.
 func NewForwarder(
 	configuredProxy func() Proxy,
-	apiKeyFor func(sessionID string) (APIKey, error),
+	apiKeyFor func(sessionID, tokenHeader string) (APIKey, error),
 	client func() *http.Client,
 	onError func(error),
 	onRequest func(sessionID, method, path string),
@@ -182,8 +185,8 @@ func (f *Forwarder) roundTrip(r *http.Request) (*http.Response, error) {
 // handler answers one request. No proxy configured is an error the agent can read, not a hang.
 func (f *Forwarder) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sessionID := sessionFrom(r.Header)
-		to, err := f.route(sessionID)
+		sessionID, tokenHeader := sessionFrom(r.Header)
+		to, err := f.route(sessionID, tokenHeader)
 		if err != nil {
 			f.fail(w, err)
 			return
@@ -200,7 +203,7 @@ func (f *Forwarder) handler() http.Handler {
 func (f *Forwarder) LocalHandler() http.Handler {
 	forward := http.StripPrefix(LocalPath, f.handler())
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if sessionFrom(r.Header) == "" {
+		if sessionID, _ := sessionFrom(r.Header); sessionID == "" {
 			writeProxyError(w, http.StatusUnauthorized, errors.New("the request names no deepcove session"))
 			return
 		}
@@ -241,9 +244,9 @@ type route struct {
 }
 
 // route picks the provider for a session that logs in with the API key, and the proxy for any other.
-func (f *Forwarder) route(sessionID string) (route, error) {
+func (f *Forwarder) route(sessionID, tokenHeader string) (route, error) {
 	if f.apiKeyFor != nil && sessionID != "" {
-		key, err := f.apiKeyFor(sessionID)
+		key, err := f.apiKeyFor(sessionID, tokenHeader)
 		if err != nil {
 			return route{}, err
 		}

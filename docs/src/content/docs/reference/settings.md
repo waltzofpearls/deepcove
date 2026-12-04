@@ -16,6 +16,9 @@ Click **Settings** in the dashboard.
 | Claude Code login, Codex login | Per machine: who it's logged in as, what new sessions use, and an API key |
 | LLM proxy                      | Per machine: a URL and headers to send the agents' requests through       |
 
+Pi has no section of its own. It uses the API keys saved under **Claude Code login** and **Codex login**.
+See [API keys for Pi](/get-started/first-session/#api-keys-for-pi).
+
 ## Settings each machine keeps
 
 A few settings live in a file on each machine. Set them with `deepcove config`, then restart deepcove:

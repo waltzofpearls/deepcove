@@ -207,7 +207,7 @@ func TestService_APIKeyFor(t *testing.T) {
 			if sandboxID == "" {
 				sandboxID = sandbox.ID(sess.SandboxID)
 			}
-			got, err := svc.APIKeyFor(sandboxID, sess.ID)
+			got, err := svc.APIKeyFor(sandboxID, sess.ID, "X-Api-Key")
 			if (err != nil) != tc.wantErr || got.Key != tc.want {
 				t.Errorf("APIKeyFor = %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
 			}
@@ -236,21 +236,36 @@ func TestService_APIKeyForSessionWithoutSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create in a VM: %v", err)
 	}
+	// Pi has no key of its own. Only Claude Code's is saved, so its OpenAI requests have none.
+	pi, err := svc.Create(ctx, CreateRequest{Agent: "pi", Runtime: RuntimeSandboxless, LoginMode: LoginWithAPIKey})
+	if err != nil {
+		t.Fatalf("create pi: %v", err)
+	}
 	cases := []struct {
-		name      string
-		sessionID string
-		want      string
-		wantErr   bool
+		name         string
+		sessionID    string
+		tokenHeader  string
+		codexKey     string
+		want         string
+		wantProvider string
+		wantErr      bool
 	}{
-		{name: "a session with no sandbox gets its key", sessionID: onThisMachine.ID, want: "sk-ant-1234"},
-		{name: "a session in a VM is refused, it has its own way out", sessionID: inAVM.ID, wantErr: true},
-		{name: "an unknown session is refused", sessionID: "nobody", wantErr: true},
+		{name: "a session with no sandbox gets its key", sessionID: onThisMachine.ID, tokenHeader: "X-Api-Key", want: "sk-ant-1234", wantProvider: "claude"},
+		{name: "a session in a VM is refused, it has its own way out", sessionID: inAVM.ID, tokenHeader: "X-Api-Key", wantErr: true},
+		{name: "an unknown session is refused", sessionID: "nobody", tokenHeader: "X-Api-Key", wantErr: true},
+		{name: "Pi's request to Anthropic gets Claude Code's key", sessionID: pi.ID, tokenHeader: "X-Api-Key", want: "sk-ant-1234", wantProvider: "claude"},
+		{name: "Pi's request to OpenAI gets Codex's key", sessionID: pi.ID, tokenHeader: "Authorization", codexKey: "sk-proj-5678", want: "sk-proj-5678", wantProvider: "codex"},
+		{name: "Pi's request to OpenAI is refused with no Codex key saved", sessionID: pi.ID, tokenHeader: "Authorization", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := svc.APIKeyForSessionWithoutSandbox(tc.sessionID)
+			_ = store.SetAPIKey("codex", tc.codexKey)
+			got, err := svc.APIKeyForSessionWithoutSandbox(tc.sessionID, tc.tokenHeader)
 			if (err != nil) != tc.wantErr || got.Key != tc.want {
 				t.Errorf("got %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
+			}
+			if got.Key != "" && got.Provider != agents[tc.wantProvider].API.Provider {
+				t.Errorf("the key goes to %+v, want the provider of %s", got.Provider, tc.wantProvider)
 			}
 		})
 	}

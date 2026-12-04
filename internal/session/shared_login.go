@@ -53,7 +53,11 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 	if len(key) > 4 {
 		view.APIKeyEnding = key[len(key)-4:]
 	}
-	return view, nil
+	// An agent that uses other agents' keys has one when any of them is saved.
+	if len(spec.API.KeysFrom) > 0 {
+		view.HasAPIKey, err = s.hasAPIKey(spec)
+	}
+	return view, err
 }
 
 // handleGetSharedLogin serves GET /api/shared-logins/{agent}.

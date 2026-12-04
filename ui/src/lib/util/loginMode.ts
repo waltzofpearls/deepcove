@@ -18,7 +18,7 @@ export type LoginPlace = 'session_vm' | 'workspace_vm' | 'no_sandbox';
 // loginChoices lists the ways a session can log in, safest first, from what the agent allows and what
 // this node has set up.
 export function loginChoices(
-  agent: Pick<Agent, 'login_modes' | 'login_hint'>,
+  agent: Pick<Agent, 'login_modes' | 'login_hint' | 'api_key_setup'>,
   place: LoginPlace,
   setup: { proxyUrl: string; hasApiKey: boolean; apiKeyEnding: string },
 ): LoginChoice[] {
@@ -66,7 +66,9 @@ export function loginChoices(
       detail: setup.apiKeyEnding
         ? `Billed to your API account. Key ending ${setup.apiKeyEnding}.`
         : 'Billed to your API account.',
-      unavailable: setup.hasApiKey ? undefined : 'Add a key in Settings first.',
+      unavailable: setup.hasApiKey
+        ? undefined
+        : (agent.api_key_setup ?? 'Add a key in Settings first.'),
     });
   }
   if (allows('llm_proxy') && setup.proxyUrl) {
