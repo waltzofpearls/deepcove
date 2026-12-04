@@ -29,6 +29,13 @@ RUN curl -fsSL https://chatgpt.com/codex/install.sh -o /tmp/codex-install.sh \
 # C.UTF-8 keeps tmux + less/vim/git-pager from substituting non-ASCII bytes with `_`.
 # USE_BUILTIN_RIPGREP=0 forces Claude to use the system rg (musl) instead of its
 # bundled glibc-linked binary which segfaults on Alpine.
+# Pi runs on Node. The install script is the one sessions use, so the pinned version lives in one place.
+COPY internal/session/agents/pi_install.sh /tmp/pi-install.sh
+RUN apk add --no-cache fd nodejs npm
+# On its own, not in an && chain, where sh would ignore a failed step inside install_pi.
+RUN . /tmp/pi-install.sh; install_pi
+RUN ln -sf /root/.local/bin/pi /usr/local/bin/pi && rm /tmp/pi-install.sh
+
 ENV LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     USE_BUILTIN_RIPGREP=0

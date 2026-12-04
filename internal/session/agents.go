@@ -38,6 +38,21 @@ var codexSandboxedLaunch string
 //go:embed agents/codex_sandboxless_launch.sh
 var codexSandboxlessLaunch string
 
+//go:embed agents/pi_install.sh
+var piInstall string
+
+//go:embed agents/pi_sandboxed_setup.sh
+var piSandboxedSetup string
+
+//go:embed agents/pi_run.sh
+var piRun string
+
+//go:embed agents/pi_sandboxed_launch.sh
+var piSandboxedLaunch string
+
+//go:embed agents/pi_sandboxless_launch.sh
+var piSandboxlessLaunch string
+
 // agentsImage is the prebuilt guest image, with every agent already installed.
 const agentsImage = "ghcr.io/waltzofpearls/deepcove-agents:latest"
 
@@ -203,6 +218,36 @@ var agents = map[string]AgentSpec{
 				"OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN",
 				"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN",
 			},
+		},
+	},
+	"pi": {
+		Name:        "pi",
+		DisplayName: "Pi",
+		// Pi logs in to other vendors, each with its own rules, so sharing one of those logins is not offered.
+		LoginModes:       []LoginMode{LoginInSession, LoginWithLLMProxy},
+		LoginHint:        "Run /login in this session.",
+		AgentStateSource: AgentStateFromEscapeSequence,
+		Sandboxed: SandboxedSpec{
+			DefaultImage:  "alpine:3.23",
+			OfficialImage: agentsImage,
+			Setup:         piInstall + piSandboxedSetup,
+			LaunchCmd:     agentStateFolder + piRun + piSandboxedLaunch,
+			Env: map[string]string{
+				"LANG":   "C.UTF-8",
+				"LC_ALL": "C.UTF-8",
+			},
+		},
+		Sandboxless: SandboxlessSpec{
+			Binary: "pi",
+			// HOME is the shared agent home, so nothing outside deepcove's data directory is written.
+			Install:   piInstall + "install_pi\n",
+			LaunchCmd: agentStateFolder + piRun + piSandboxlessLaunch,
+		},
+		API: AgentAPI{
+			// Pi has no variables for these, so its launch script turns them into its models file.
+			BaseURLEnv: "DEEPCOVE_LLM_BASE_URL",
+			TokenEnv:   "DEEPCOVE_LLM_TOKEN",
+			ClearEnv:   []string{"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN"},
 		},
 	},
 }
