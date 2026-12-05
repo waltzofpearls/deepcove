@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { changesAgentEnv, loginChoices, loginFallsBack, type LoginPlace } from './loginMode';
+import {
+  changesAgentEnv,
+  hasLoginSettings,
+  loginChoices,
+  loginFallsBack,
+  type LoginPlace,
+} from './loginMode';
 import type { LoginMode } from '$lib/api/types';
 
 const claude = {
@@ -135,5 +141,26 @@ describe('loginFallsBack', () => {
   ];
   for (const [mode, want] of cases) {
     it(`${mode} with no key and no proxy`, () => expect(loginFallsBack(mode, choices)).toBe(want));
+  }
+});
+
+describe('hasLoginSettings', () => {
+  const cases: { name: string; modes: LoginMode[]; apiKeySetup?: string; want: boolean }[] = [
+    { name: 'a login to share', modes: ['in_session', 'shared'], want: true },
+    { name: 'an API key field of its own', modes: ['in_session', 'api_key'], want: true },
+    {
+      name: 'keys saved for other agents',
+      modes: ['in_session', 'api_key', 'llm_proxy'],
+      apiKeySetup: 'Add an API key under Claude Code login or Codex login in Settings.',
+      want: false,
+    },
+    { name: 'only its own login', modes: ['in_session'], want: false },
+  ];
+  for (const tc of cases) {
+    it(tc.name, () => {
+      expect(hasLoginSettings({ login_modes: tc.modes, api_key_setup: tc.apiKeySetup })).toBe(
+        tc.want,
+      );
+    });
   }
 });
