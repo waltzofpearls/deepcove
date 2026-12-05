@@ -93,3 +93,12 @@ export function loginFallsBack(mode: LoginMode, choices: LoginChoice[]): boolean
   const choice = choices.find((candidate) => candidate.mode === mode);
   return mode !== 'in_session' && (!choice || !!choice.unavailable);
 }
+
+// hasLoginSettings says whether an agent gets a login section in Settings: it has a login to share or an
+// API key field of its own. Pi has neither, since it uses the keys saved for other agents.
+export function hasLoginSettings(agent: Pick<Agent, 'login_modes' | 'api_key_setup'>): boolean {
+  return (
+    agent.login_modes.includes('shared') ||
+    (agent.login_modes.includes('api_key') && !agent.api_key_setup)
+  );
+}

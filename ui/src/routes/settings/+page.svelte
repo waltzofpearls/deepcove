@@ -9,6 +9,7 @@
   import { discoveryRequired } from '$lib/api/transport';
   import { discovery } from '$lib/stores/discovery.svelte';
   import { usePolling } from '$lib/polling';
+  import { hasLoginSettings } from '$lib/util/loginMode';
   import type { Agent, NodeInfo } from '$lib/api/types';
   import { Button } from '$lib/components/ui/button';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -28,12 +29,7 @@
   $effect(() => {
     api
       .listAgents()
-      .then(
-        (agents) =>
-          (loginAgents = agents.filter((agent) =>
-            agent.login_modes.some((mode) => mode === 'shared' || mode === 'api_key'),
-          )),
-      )
+      .then((agents) => (loginAgents = agents.filter(hasLoginSettings)))
       .catch(() => {});
   });
 
