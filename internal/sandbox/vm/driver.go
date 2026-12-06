@@ -55,7 +55,7 @@ type Driver struct {
 	// can read.
 	llmProxy func() llmproxy.Proxy
 	// apiKeyFor is the user's API key for a session on a VM that uses it. Asked per request.
-	apiKeyFor func(sandboxID sandbox.ID, sessionID, tokenHeader string) (llmproxy.APIKey, error)
+	apiKeyFor func(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error)
 
 	silentGuestCheckEvery time.Duration
 	silentGuestLimit      time.Duration
@@ -113,18 +113,16 @@ func WithLLMProxy(current func() llmproxy.Proxy) Option {
 }
 
 // WithAPIKeys gives the driver the user's API key for each session that uses it. Read per request.
-func WithAPIKeys(apiKeyFor func(sandboxID sandbox.ID, sessionID, tokenHeader string) (llmproxy.APIKey, error)) Option {
+func WithAPIKeys(apiKeyFor func(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error)) Option {
 	return func(d *Driver) { d.apiKeyFor = apiKeyFor }
 }
 
 // apiKeysOn answers for the sessions on one VM, so a request naming a session elsewhere gets no key.
-func (d *Driver) apiKeysOn(sandboxID sandbox.ID) func(sessionID, tokenHeader string) (llmproxy.APIKey, error) {
+func (d *Driver) apiKeysOn(sandboxID sandbox.ID) func(sessionID string) (llmproxy.APIKey, error) {
 	if d.apiKeyFor == nil {
 		return nil
 	}
-	return func(sessionID, tokenHeader string) (llmproxy.APIKey, error) {
-		return d.apiKeyFor(sandboxID, sessionID, tokenHeader)
-	}
+	return func(sessionID string) (llmproxy.APIKey, error) { return d.apiKeyFor(sandboxID, sessionID) }
 }
 
 // LLMEndpoint implements sandbox.LLMForwarder.

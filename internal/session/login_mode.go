@@ -47,11 +47,14 @@ func (s *Service) checkLoginMode(mode LoginMode, agent AgentSpec, runtime sandbo
 		if !forwards {
 			return fmt.Errorf("%w: this runtime cannot add the saved API key on the way out", ErrInvalidInput)
 		}
-		hasKey, err := s.hasAPIKey(agent)
-		if err != nil {
-			return err
+		key := ""
+		if s.sharedLoginStore != nil {
+			var err error
+			if key, err = s.sharedLoginStore.APIKey(agent.Name); err != nil {
+				return err
+			}
 		}
-		if !hasKey {
+		if key == "" {
 			return fmt.Errorf("%w: no API key is saved. Add one in Settings", ErrInvalidInput)
 		}
 	case LoginWithLLMProxy:
@@ -174,7 +177,7 @@ func (s *Service) sharesLogin(agent, sessionID string) (bool, error) {
 // APIKeyFor is the key the host adds to requests from session sessionID on VM sandboxID, with the
 // provider of that session's agent. The key is empty when that session does not use one. A session on
 // another VM is refused, so no VM can spend the key.
-func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID, tokenHeader string) (llmproxy.APIKey, error) {
+func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error) {
 	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
 	if err != nil {
 		return llmproxy.APIKey{}, err
@@ -182,13 +185,13 @@ func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID, tokenHeader string)
 	if sess.SandboxID != string(sandboxID) {
 		return llmproxy.APIKey{}, fmt.Errorf("session %s does not run on this VM", sessionID)
 	}
-	return s.apiKeyForSession(sess, tokenHeader)
+	return s.apiKeyForSession(sess)
 }
 
 // APIKeyForSessionWithoutSandbox is the key the host adds to requests from a session with no sandbox,
 // which reach it on deepcove's local address. A session in a VM is refused, since it has a channel of
 // its own.
-func (s *Service) APIKeyForSessionWithoutSandbox(sessionID, tokenHeader string) (llmproxy.APIKey, error) {
+func (s *Service) APIKeyForSessionWithoutSandbox(sessionID string) (llmproxy.APIKey, error) {
 	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
 	if err != nil {
 		return llmproxy.APIKey{}, err
@@ -196,12 +199,12 @@ func (s *Service) APIKeyForSessionWithoutSandbox(sessionID, tokenHeader string) 
 	if sess.Runtime != RuntimeSandboxless {
 		return llmproxy.APIKey{}, fmt.Errorf("session %s runs in a sandbox, which has its own way out", sessionID)
 	}
-	return s.apiKeyForSession(sess, tokenHeader)
+	return s.apiKeyForSession(sess)
 }
 
 // apiKeyForSession is the user's key with the provider of the session's agent, or an empty key when the
-// session does not log in with one. tokenHeader is the header the request named its session in.
-func (s *Service) apiKeyForSession(sess *Session, tokenHeader string) (llmproxy.APIKey, error) {
+// session does not log in with one.
+func (s *Service) apiKeyForSession(sess *Session) (llmproxy.APIKey, error) {
 	if sess.LoginMode != LoginWithAPIKey {
 		return llmproxy.APIKey{}, nil
 	}
@@ -209,60 +212,14 @@ func (s *Service) apiKeyForSession(sess *Session, tokenHeader string) (llmproxy.
 	if err != nil {
 		return llmproxy.APIKey{}, err
 	}
-	keyOwner, err := apiKeyOwnerFor(agent, tokenHeader)
-	if err != nil {
-		return llmproxy.APIKey{}, err
-	}
-	key, err := s.sharedLoginStore.APIKey(keyOwner.Name)
+	key, err := s.sharedLoginStore.APIKey(sess.Agent)
 	if err != nil {
 		return llmproxy.APIKey{}, err
 	}
 	if key == "" {
-		return llmproxy.APIKey{}, fmt.Errorf("no %s API key is saved. Add one in Settings", keyOwner.DisplayName)
+		return llmproxy.APIKey{}, errors.New("no API key is saved. Add one in Settings")
 	}
-	return llmproxy.APIKey{Key: key, Provider: keyOwner.API.Provider}, nil
-}
-
-// apiKeyOwners are the agents whose saved API key agent logs in with: its own, unless it has none and
-// uses other agents' keys, as Pi does.
-func apiKeyOwners(agent AgentSpec) []AgentSpec {
-	if len(agent.API.KeysFrom) == 0 {
-		return []AgentSpec{agent}
-	}
-	owners := make([]AgentSpec, 0, len(agent.API.KeysFrom))
-	for _, name := range agent.API.KeysFrom {
-		owners = append(owners, agents[name])
-	}
-	return owners
-}
-
-// apiKeyOwnerFor picks the agent whose key one request needs. An agent with several providers sends each
-// a request in that provider's own header, so the header the session token came in says which.
-func apiKeyOwnerFor(agent AgentSpec, tokenHeader string) (AgentSpec, error) {
-	owners := apiKeyOwners(agent)
-	if len(owners) == 1 {
-		return owners[0], nil
-	}
-	for _, owner := range owners {
-		if owner.API.Provider.KeyHeader == tokenHeader {
-			return owner, nil
-		}
-	}
-	return AgentSpec{}, fmt.Errorf("%s has no API key for a request that names its session in %q", agent.DisplayName, tokenHeader)
-}
-
-// hasAPIKey reports whether a key is saved that agent can log in with.
-func (s *Service) hasAPIKey(agent AgentSpec) (bool, error) {
-	if s.sharedLoginStore == nil {
-		return false, nil
-	}
-	for _, owner := range apiKeyOwners(agent) {
-		key, err := s.sharedLoginStore.APIKey(owner.Name)
-		if err != nil || key != "" {
-			return key != "", err
-		}
-	}
-	return false, nil
+	return llmproxy.APIKey{Key: key, Provider: agent.API.Provider}, nil
 }
 
 // waitForSharedLogin waits, up to a limit, for a VM back on sharing to get the login before its agent

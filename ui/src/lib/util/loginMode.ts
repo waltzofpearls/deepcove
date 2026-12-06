@@ -18,7 +18,7 @@ export type LoginPlace = 'session_vm' | 'workspace_vm' | 'no_sandbox';
 // loginChoices lists the ways a session can log in, safest first, from what the agent allows and what
 // this node has set up.
 export function loginChoices(
-  agent: Pick<Agent, 'login_modes' | 'login_hint' | 'api_key_setup'>,
+  agent: Pick<Agent, 'login_modes' | 'login_hint'>,
   place: LoginPlace,
   setup: { proxyUrl: string; hasApiKey: boolean; apiKeyEnding: string },
 ): LoginChoice[] {
@@ -66,9 +66,7 @@ export function loginChoices(
       detail: setup.apiKeyEnding
         ? `Billed to your API account. Key ending ${setup.apiKeyEnding}.`
         : 'Billed to your API account.',
-      unavailable: setup.hasApiKey
-        ? undefined
-        : (agent.api_key_setup ?? 'Add a key in Settings first.'),
+      unavailable: setup.hasApiKey ? undefined : 'Add a key in Settings first.',
     });
   }
   if (allows('llm_proxy') && setup.proxyUrl) {
@@ -95,10 +93,7 @@ export function loginFallsBack(mode: LoginMode, choices: LoginChoice[]): boolean
 }
 
 // hasLoginSettings says whether an agent gets a login section in Settings: it has a login to share or an
-// API key field of its own. Pi has neither, since it uses the keys saved for other agents.
-export function hasLoginSettings(agent: Pick<Agent, 'login_modes' | 'api_key_setup'>): boolean {
-  return (
-    agent.login_modes.includes('shared') ||
-    (agent.login_modes.includes('api_key') && !agent.api_key_setup)
-  );
+// API key to save. Pi has neither.
+export function hasLoginSettings(agent: Pick<Agent, 'login_modes'>): boolean {
+  return agent.login_modes.includes('shared') || agent.login_modes.includes('api_key');
 }

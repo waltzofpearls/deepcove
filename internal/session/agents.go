@@ -70,8 +70,6 @@ type AgentSpec struct {
 	LoginModes []LoginMode `json:"login_modes"`
 	// LoginHint says how to log in inside a session, for the login picker.
 	LoginHint string `json:"login_hint"`
-	// APIKeySetup says where to save the key, for an agent with no key field of its own in Settings.
-	APIKeySetup string `json:"api_key_setup,omitempty"`
 	// APIKeyExample is what the vendor's API keys start with, for the key field in Settings.
 	APIKeyExample string        `json:"api_key_example"`
 	Sandboxed     SandboxedSpec `json:"sandboxed"`
@@ -92,9 +90,6 @@ type AgentAPI struct {
 	// BaseURLEnv and TokenEnv point the agent at the host. The token carries the session id.
 	BaseURLEnv string
 	TokenEnv   string
-	// KeysFrom names the agents whose saved API keys this agent uses, when it has none of its own. Each
-	// request gets the key of the one whose provider takes it in the header that request used.
-	KeysFrom []string
 	// ClearEnv is every variable the agent could take an address or a credential from. All of them are
 	// cleared before each start, so a mode that is off is off whatever the machine left behind.
 	ClearEnv []string
@@ -229,9 +224,8 @@ var agents = map[string]AgentSpec{
 		Name:        "pi",
 		DisplayName: "Pi",
 		// Pi logs in to other vendors, each with its own rules, so sharing one of those logins is not offered.
-		LoginModes:       []LoginMode{LoginInSession, LoginWithAPIKey, LoginWithLLMProxy},
+		LoginModes:       []LoginMode{LoginInSession, LoginWithLLMProxy},
 		LoginHint:        "Run /login in this session.",
-		APIKeySetup:      "Add an API key under Claude Code login or Codex login in Settings.",
 		AgentStateSource: AgentStateFromEscapeSequence,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -250,8 +244,6 @@ var agents = map[string]AgentSpec{
 			LaunchCmd: agentStateFolder + piRun + piSandboxlessLaunch,
 		},
 		API: AgentAPI{
-			// Claude models use the key saved for Claude Code, and OpenAI models the one saved for Codex.
-			KeysFrom: []string{"claude", "codex"},
 			// Pi has no variables for these, so its launch script turns them into its models file.
 			BaseURLEnv: "DEEPCOVE_LLM_BASE_URL",
 			TokenEnv:   "DEEPCOVE_LLM_TOKEN",
