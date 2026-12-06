@@ -87,20 +87,6 @@ describe('loginChoices', () => {
     expect(got[0].label).toBe("The workspace VM's login");
   });
 
-  it('says where to save the key for an agent with no key field of its own', () => {
-    const pi = {
-      login_modes: ['in_session', 'api_key'] as LoginMode[],
-      login_hint: '',
-      api_key_setup: 'Add an API key under Claude Code login or Codex login in Settings.',
-    };
-    const got = loginChoices(pi, 'session_vm', {
-      proxyUrl: '',
-      hasApiKey: false,
-      apiKeyEnding: '',
-    });
-    expect(got[1].unavailable).toBe(pi.api_key_setup);
-  });
-
   it('tells you how to log in to this agent inside the session', () => {
     const codex = {
       login_modes: ['in_session'] as LoginMode[],
@@ -145,22 +131,18 @@ describe('loginFallsBack', () => {
 });
 
 describe('hasLoginSettings', () => {
-  const cases: { name: string; modes: LoginMode[]; apiKeySetup?: string; want: boolean }[] = [
+  const cases: { name: string; modes: LoginMode[]; want: boolean }[] = [
     { name: 'a login to share', modes: ['in_session', 'shared'], want: true },
-    { name: 'an API key field of its own', modes: ['in_session', 'api_key'], want: true },
+    { name: 'an API key to save', modes: ['in_session', 'api_key'], want: true },
     {
-      name: 'keys saved for other agents',
-      modes: ['in_session', 'api_key', 'llm_proxy'],
-      apiKeySetup: 'Add an API key under Claude Code login or Codex login in Settings.',
+      name: 'its own login and the LLM proxy, like Pi',
+      modes: ['in_session', 'llm_proxy'],
       want: false,
     },
-    { name: 'only its own login', modes: ['in_session'], want: false },
   ];
   for (const tc of cases) {
     it(tc.name, () => {
-      expect(hasLoginSettings({ login_modes: tc.modes, api_key_setup: tc.apiKeySetup })).toBe(
-        tc.want,
-      );
+      expect(hasLoginSettings({ login_modes: tc.modes })).toBe(tc.want);
     });
   }
 });

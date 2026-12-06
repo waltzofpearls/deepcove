@@ -239,8 +239,6 @@ export interface Agent {
   login_hint: string;
   // api_key_example is what the vendor's API keys start with.
   api_key_example: string;
-  // api_key_setup says where to save the key, for an agent with no key field of its own in Settings.
-  api_key_setup?: string;
   sandboxed: SandboxedAgent;
 }
 

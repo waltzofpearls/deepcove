@@ -36,7 +36,6 @@ func TestSharedLoginEndpoints(t *testing.T) {
 		name          string
 		noKeeper      bool
 		others        sharedlogin.OtherAccounts
-		savedKeyOf    string
 		method        string
 		path          string
 		body          string
@@ -49,8 +48,6 @@ func TestSharedLoginEndpoints(t *testing.T) {
 		{name: "status", method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
 		{name: "status of an agent that cannot share", method: http.MethodGet, path: "/api/shared-logins/codex", wantStatus: http.StatusNotFound, wantShared: "a"},
 		{name: "status of an agent with no login to share", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
-		{name: "Pi has a key when Claude Code's is saved", savedKeyOf: "claude", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared, wantHasKey: true},
-		{name: "Pi has a key when Codex's is saved", savedKeyOf: "codex", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared, wantHasKey: true},
 		{name: "status on a node that shares nothing", noKeeper: true, method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusNotFound, wantShared: "a"},
 		{name: "switch", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/switch", wantStatus: http.StatusOK, wantShared: "b"},
 		{name: "keep", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/keep", wantStatus: http.StatusOK, wantShared: "a"},
@@ -67,9 +64,6 @@ func TestSharedLoginEndpoints(t *testing.T) {
 			store := NewSharedLoginStore(database)
 			_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 			_ = store.SaveOtherAccounts("claude", tc.others)
-			if tc.savedKeyOf != "" {
-				_ = store.SetAPIKey(tc.savedKeyOf, "sk-saved-1234")
-			}
 			if !tc.noKeeper {
 				svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{"claude": staticProvider{owners: map[string]string{"b": "account-2"}}}), store)
 			}
