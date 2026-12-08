@@ -87,6 +87,25 @@ describe('loginChoices', () => {
     expect(got[0].label).toBe("The workspace VM's login");
   });
 
+  it('names the shared login the way the agent does', () => {
+    const pi = {
+      login_modes: ['in_session', 'shared'] as LoginMode[],
+      login_hint: '',
+      shared_login_label: "Pi's shared logins",
+      shared_login_detail: 'The same logins as your other Pi sessions on this node.',
+    };
+    const got = loginChoices(pi, 'session_vm', {
+      proxyUrl: '',
+      hasApiKey: false,
+      apiKeyEnding: '',
+    });
+    expect(got[0]).toMatchObject({
+      mode: 'shared',
+      label: pi.shared_login_label,
+      detail: pi.shared_login_detail,
+    });
+  });
+
   it('tells you how to log in to this agent inside the session', () => {
     const codex = {
       login_modes: ['in_session'] as LoginMode[],

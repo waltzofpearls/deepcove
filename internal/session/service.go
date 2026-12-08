@@ -779,7 +779,7 @@ func newSandboxSpec(req sandboxRequest) sandbox.SandboxSpec {
 	env := map[string]string{}
 	for _, agent := range machineAgents {
 		setups = append(setups, agent.Sandboxed.Setup)
-		names = append(names, agent.Name)
+		names = append(names, sharedlogin.KeysFor(agent.Name)...)
 		launchers[agent.Name] = agent.Sandboxed.LaunchCmd
 		// The guest's env is the image's: its locale, its ripgrep. A session on the machine takes the
 		// machine as it finds it.

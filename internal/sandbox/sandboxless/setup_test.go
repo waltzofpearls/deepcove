@@ -315,7 +315,7 @@ func TestRunInstall(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = runInstall(ctx, dir, "sh -c 'sleep 1; touch "+marker+"' | cat")
+		_, _ = RunInstall(ctx, dir, "sh -c 'sleep 1; touch "+marker+"' | cat")
 	}()
 
 	time.Sleep(100 * time.Millisecond)
@@ -338,7 +338,7 @@ func TestRunInstall_HasNoTerminal(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = runInstall(context.Background(), dir, "echo $$ > "+pidFile+"; sleep 2")
+		_, _ = RunInstall(context.Background(), dir, "echo $$ > "+pidFile+"; sleep 2")
 	}()
 	defer func() { <-done }()
 

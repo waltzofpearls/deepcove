@@ -161,7 +161,8 @@ func (s *Service) SetLoginMode(ctx context.Context, id string, mode LoginMode) (
 // own, so it follows the node's default.
 func (s *Service) sharesLogin(agent, sessionID string) (bool, error) {
 	if sessionID == workspaceVMHomeDiskID {
-		mode, err := s.sharedLoginStore.DefaultLoginMode(agent)
+		// The keeper asks by key, and Pi has one per provider. The default is the agent's.
+		mode, err := s.sharedLoginStore.DefaultLoginMode(sharedlogin.AgentOf(agent))
 		return mode == LoginShared, err
 	}
 	if mode, ok := s.creatingLoginModes.Load(sessionID); ok {
