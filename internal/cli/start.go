@@ -137,7 +137,8 @@ func cmdStart(ctx context.Context, args []string) error {
 
 	// The user's own agent logins, for the sessions that share them. Only this node refreshes them.
 	sharedLoginStore := session.NewSharedLoginStore(sqlDB)
-	logins := sharedlogin.NewKeeper(sharedLoginStore, sharedlogin.Providers(&http.Client{Timeout: 30 * time.Second}))
+	logins := sharedlogin.NewKeeper(sharedLoginStore,
+		sharedlogin.Providers(&http.Client{Timeout: 30 * time.Second}, newPiOnThisNode(cfg.DataDir).run))
 	sessionSvc.SetSharedLogins(logins, sharedLoginStore)
 	// Local TCP: SPA + runtime API, behind LocalGate, which answers only browsers that `deepcove open`
 	// unlocked. Listening comes before the runtimes, since an agent with no sandbox is told this address

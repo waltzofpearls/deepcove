@@ -164,7 +164,8 @@ func (k *Keeper) Offer(ctx context.Context, agent, sandboxID string, offered Log
 	if err != nil {
 		return err
 	}
-	if ok && stored.AccountID != offered.AccountID {
+	// A login that names no account cannot be told from the stored one, so the user decides.
+	if ok && (stored.AccountID != offered.AccountID || offered.AccountID == "") {
 		if err := k.holdForUser(agent, sandboxID, offered); err != nil {
 			return err
 		}

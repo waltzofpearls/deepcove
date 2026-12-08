@@ -47,7 +47,8 @@ func TestSharedLoginEndpoints(t *testing.T) {
 	}{
 		{name: "status", method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
 		{name: "status of an agent that cannot share", method: http.MethodGet, path: "/api/shared-logins/codex", wantStatus: http.StatusNotFound, wantShared: "a"},
-		{name: "status of an agent with no login to share", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
+		{name: "status of Pi, which has a login per provider", method: http.MethodGet, path: "/api/shared-logins/pi", wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared},
+		{name: "Pi's default can be changed", method: http.MethodPut, path: "/api/shared-logins/pi", body: `{"default_login_mode":"in_session"}`, wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginInSession},
 		{name: "status on a node that shares nothing", noKeeper: true, method: http.MethodGet, path: "/api/shared-logins/claude", wantStatus: http.StatusNotFound, wantShared: "a"},
 		{name: "switch", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/switch", wantStatus: http.StatusOK, wantShared: "b"},
 		{name: "keep", others: waiting, method: http.MethodPost, path: "/api/shared-logins/claude/keep", wantStatus: http.StatusOK, wantShared: "a"},
@@ -65,7 +66,10 @@ func TestSharedLoginEndpoints(t *testing.T) {
 			_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 			_ = store.SaveOtherAccounts("claude", tc.others)
 			if !tc.noKeeper {
-				svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{"claude": staticProvider{owners: map[string]string{"b": "account-2"}}}), store)
+				svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{
+					"claude":          staticProvider{owners: map[string]string{"b": "account-2"}},
+					"pi/openai-codex": staticProvider{},
+				}), store)
 			}
 			mux := http.NewServeMux()
 			svc.AttachRoutes(mux)
@@ -88,6 +92,44 @@ func TestSharedLoginEndpoints(t *testing.T) {
 				if strings.Contains(w.Body.String(), "secret") {
 					t.Error("the API key left the node")
 				}
+			}
+		})
+	}
+}
+
+func TestService_sharedLoginStatus(t *testing.T) {
+	cases := []struct {
+		name        string
+		agent       string
+		stored      map[string]sharedlogin.Login
+		wantAccount string
+		wantIn      bool
+	}{
+		{name: "nobody logged in to Pi", agent: "pi"},
+		{
+			name:  "Pi logged in to a provider",
+			agent: "pi", stored: map[string]sharedlogin.Login{"pi/openai-codex": {AccessToken: "a", AccountName: "a@example.com"}},
+			wantAccount: "a@example.com", wantIn: true,
+		},
+		{
+			name:  "an agent with one login",
+			agent: "claude", stored: map[string]sharedlogin.Login{"claude": {AccessToken: "a", AccountName: "c@example.com"}},
+			wantAccount: "c@example.com", wantIn: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _, database := newTestService(t)
+			store := NewSharedLoginStore(database)
+			for key, login := range tc.stored {
+				_ = store.Save(key, login)
+			}
+			svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{
+				"claude": staticProvider{}, "pi/openai-codex": staticProvider{},
+			}), store)
+			got, err := svc.sharedLoginStatus(tc.agent)
+			if err != nil || got.LoggedIn != tc.wantIn || got.Account != tc.wantAccount {
+				t.Errorf("got %+v, %v; want logged in %v as %q", got, err, tc.wantIn, tc.wantAccount)
 			}
 		})
 	}

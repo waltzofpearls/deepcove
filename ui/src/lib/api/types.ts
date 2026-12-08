@@ -237,6 +237,10 @@ export interface Agent {
   login_modes: LoginMode[];
   // login_hint says how to log in inside a session.
   login_hint: string;
+  // shared_login_label and shared_login_detail name the shared login in the picker, for an agent whose
+  // shared login is not one account.
+  shared_login_label?: string;
+  shared_login_detail?: string;
   // api_key_example is what the vendor's API keys start with.
   api_key_example: string;
   sandboxed: SandboxedAgent;

@@ -18,7 +18,7 @@ export type LoginPlace = 'session_vm' | 'workspace_vm' | 'no_sandbox';
 // loginChoices lists the ways a session can log in, safest first, from what the agent allows and what
 // this node has set up.
 export function loginChoices(
-  agent: Pick<Agent, 'login_modes' | 'login_hint'>,
+  agent: Pick<Agent, 'login_modes' | 'login_hint' | 'shared_login_label' | 'shared_login_detail'>,
   place: LoginPlace,
   setup: { proxyUrl: string; hasApiKey: boolean; apiKeyEnding: string },
 ): LoginChoice[] {
@@ -43,8 +43,8 @@ export function loginChoices(
     if (allows('shared') && place === 'session_vm') {
       choices.push({
         mode: 'shared',
-        label: 'My shared login',
-        detail: 'Log in once, and every session that shares uses it.',
+        label: agent.shared_login_label ?? 'My shared login',
+        detail: agent.shared_login_detail ?? 'Log in once, and every session that shares uses it.',
       });
     }
     if (allows('in_session')) {

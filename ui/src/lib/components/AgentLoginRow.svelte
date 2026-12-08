@@ -138,7 +138,7 @@
       </select>
       {#if defaultFallsBack}<div class="text-xs text-warning">{fallbackNote}</div>{/if}
     </div>
-    <div class="min-w-0">
+    <div class="min-w-0" class:hidden={!agent.login_modes.includes('api_key')}>
       {#if status.has_api_key}
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm text-muted-foreground">
