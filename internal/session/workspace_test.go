@@ -10,6 +10,7 @@ import (
 
 	"github.com/waltzofpearls/deepcove/internal/db"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
+	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 )
 
 func TestWorkspaceVMStore(t *testing.T) {
@@ -182,8 +183,10 @@ func TestWorkspaceVMSpec_CarriesEveryAgent(t *testing.T) {
 		if !strings.Contains(entrypoint, "cat > "+sandbox.SandboxedAgentLaunchPath(other.Name)) {
 			t.Errorf("the workspace VM has no launcher for %s", other.Name)
 		}
-		if !slices.Contains(spec.SharedLoginAgents, other.Name) {
-			t.Errorf("the workspace VM cannot get %s's shared login", other.Name)
+		for _, key := range sharedlogin.KeysFor(other.Name) {
+			if !slices.Contains(spec.SharedLoginAgents, key) {
+				t.Errorf("the workspace VM cannot get %s's shared login %s", other.Name, key)
+			}
 		}
 	}
 }

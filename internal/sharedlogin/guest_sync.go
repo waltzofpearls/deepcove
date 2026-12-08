@@ -1,8 +1,10 @@
 package sharedlogin
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
 )
 
 // LoginFiles is how a guest reads and writes one agent's login, where that agent looks for it.
@@ -25,20 +27,32 @@ var loginFiles = map[string]func(home string) LoginFiles{
 }
 
 // LoginFilesFor says where an agent keeps its login under home, nil for an agent that cannot share one.
-func LoginFilesFor(agent, home string) LoginFiles {
-	files, ok := loginFiles[agent]
+// For Pi the key names one provider, and the file is Pi's own.
+func LoginFilesFor(key, home string) LoginFiles {
+	if providerID, ok := strings.CutPrefix(key, piKeyPrefix); ok {
+		return piLoginFiles{home: home, providerID: providerID}
+	}
+	files, ok := loginFiles[key]
 	if !ok {
 		return nil
 	}
 	return files(home)
 }
 
-// Providers are the vendors whose logins this build can keep, one per agent that can share its login.
-func Providers(client *http.Client) map[string]Provider {
-	return map[string]Provider{
+// Providers are the vendors whose logins this build can keep, one per agent that can share its login,
+// and one per provider for Pi. runPi runs Pi's command line on this node, nil when it cannot.
+func Providers(client *http.Client, runPi func(ctx context.Context, configDir string, args ...string) error) map[string]Provider {
+	providers := map[string]Provider{
 		"claude": ClaudeProvider{Client: client, TokenURL: ClaudeTokenURL, ProfileURL: ClaudeProfileURL},
 		"codex":  &CodexProvider{Client: client, TokenURL: CodexTokenURL, KeysURL: CodexKeysURL},
 	}
+	if runPi == nil {
+		runPi = func(context.Context, string, ...string) error { return errPiNotOnThisNode }
+	}
+	for _, providerID := range piSharedProviders {
+		providers[piKeyPrefix+providerID] = &piProvider{providerID: providerID, runPi: runPi}
+	}
+	return providers
 }
 
 // GuestSync keeps one agent's login in a session in step with the user's shared one.
