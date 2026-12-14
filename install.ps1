@@ -63,18 +63,12 @@ function Write-ReplacedVersion([string] $installDir, [string] $tag) {
     }
 }
 
-function Get-Headers {
-    $headers = @{ 'User-Agent' = 'deepcove-install' }
-    if ($env:GITHUB_TOKEN) {
-        $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN"
-    }
-    return $headers
-}
+$headers = @{ 'User-Agent' = 'deepcove-install' }
 
 function Get-Release {
     $url = if ($env:DEEPCOVE_VERSION) { "$api/releases/tags/$env:DEEPCOVE_VERSION" } else { "$api/releases/latest" }
     try {
-        return Invoke-RestMethod -Uri $url -Headers (Get-Headers)
+        return Invoke-RestMethod -Uri $url -Headers $headers
     } catch {
         throw 'no release found'
     }
@@ -85,14 +79,7 @@ function Save-ReleaseAsset($release, [string] $name, [string] $outFile) {
     if (-not $asset) {
         throw "release $($release.tag_name) has no $name"
     }
-    $headers = Get-Headers
-    if ($env:GITHUB_TOKEN) {
-        # A private repository only hands out an asset at its API address.
-        $headers['Accept'] = 'application/octet-stream'
-        Invoke-WebRequest -Uri $asset.url -Headers $headers -OutFile $outFile
-    } else {
-        Invoke-WebRequest -Uri $asset.browser_download_url -Headers $headers -OutFile $outFile
-    }
+    Invoke-WebRequest -Uri $asset.browser_download_url -Headers $headers -OutFile $outFile
 }
 
 function Assert-Checksum([string] $archivePath, [string] $sumsPath) {
