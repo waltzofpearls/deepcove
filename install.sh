@@ -80,16 +80,7 @@ check_requirements() {
 }
 
 # fetch URL FILE ACCEPT
-fetch() {
-	if [ -n "${GITHUB_TOKEN:-}" ]; then
-		# The token goes in on stdin, since anyone on the machine can read a process's arguments. printf is
-		# built into the shell, so it never shows up as a process either.
-		printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
-			curl -fsSL -K - -H "Accept: $3" -o "$2" "$1"
-	else
-		curl -fsSL -H "Accept: $3" -o "$2" "$1"
-	fi
-}
+fetch() { curl -fsSL -H "Accept: $3" -o "$2" "$1"; }
 
 read_release() {
 	release_url="$api/releases/latest"
@@ -116,21 +107,8 @@ release_fields() { tr ',{}' '\n\n\n' <"$tmp/release.json"; }
 
 # download NAME, into the temp folder.
 download() {
-	if [ -z "${GITHUB_TOKEN:-}" ]; then
-		url="https://github.com/$repo/releases/download/$tag/$1"
-	else
-		# A private repository only hands out an asset at its API address.
-		url=$(release_fields | awk -v want="$1" '
-			/"url":[[:space:]]*"https:\/\/api\.github\.com\/.*\/releases\/assets\// {
-				url = $0; sub(/.*"url":[[:space:]]*"/, "", url); sub(/".*/, "", url)
-			}
-			/"name":/ {
-				name = $0; sub(/.*"name":[[:space:]]*"/, "", name); sub(/".*/, "", name)
-				if (name == want) { print url; exit }
-			}')
-		[ -n "$url" ] || fail "release $tag has no $1"
-	fi
-	fetch "$url" "$tmp/$1" application/octet-stream || fail "could not download $1"
+	fetch "https://github.com/$repo/releases/download/$tag/$1" "$tmp/$1" application/octet-stream ||
+		fail "could not download $1"
 }
 
 verify_checksum() {
