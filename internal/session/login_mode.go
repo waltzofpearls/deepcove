@@ -176,9 +176,12 @@ func (s *Service) sharesLogin(agent, sessionID string) (bool, error) {
 }
 
 // APIKeyFor is the key the host adds to requests from session sessionID on VM sandboxID, with the
-// provider of that session's agent. The key is empty when that session does not use one. A session on
-// another VM is refused, so no VM can spend the key.
-func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error) {
+// provider of that session's agent, or the one of Pi's providers the request names. The key is empty
+// when that session does not use one. A session on another VM is refused, so no VM can spend the key.
+func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID, piProvider string) (llmproxy.APIKey, error) {
+	if sessionID == "" {
+		return piProviderWithNoKey(piProvider)
+	}
 	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
 	if err != nil {
 		return llmproxy.APIKey{}, err
@@ -186,13 +189,56 @@ func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.AP
 	if sess.SandboxID != string(sandboxID) {
 		return llmproxy.APIKey{}, fmt.Errorf("session %s does not run on this VM", sessionID)
 	}
+	if piProvider != "" {
+		return s.piKeyForSession(sess, piProvider)
+	}
 	return s.apiKeyForSession(sess)
+}
+
+// piProviderWithNoKey is where a Pi request that carries its own key goes: a session that logged in
+// itself, whose requests take the same path as a sharing session's.
+func piProviderWithNoKey(piProvider string) (llmproxy.APIKey, error) {
+	provider, ok := sharedlogin.PiKeyProviderByID(piProvider)
+	if !ok {
+		return llmproxy.APIKey{}, fmt.Errorf("deepcove keeps no API key for Pi's provider %q", piProvider)
+	}
+	return llmproxy.APIKey{Provider: llmproxy.Provider{URL: provider.URL}}, nil
+}
+
+// piKeyForSession is the API key the host keeps for one of Pi's providers, for a Pi session that shares
+// its logins. The session holds a stand-in, so a request with it must find a key here.
+func (s *Service) piKeyForSession(sess *Session, piProvider string) (llmproxy.APIKey, error) {
+	key, err := piProviderWithNoKey(piProvider)
+	if err != nil {
+		return llmproxy.APIKey{}, err
+	}
+	// The workspace VM's logins are the machine's, shared or not as the node's default says.
+	sessionID := sess.ID
+	if sess.OnWorkspaceVM {
+		sessionID = workspaceVMHomeDiskID
+	}
+	if shares, err := s.sharesLogin(sess.Agent, sessionID); err != nil {
+		return llmproxy.APIKey{}, err
+	} else if sess.Agent != "pi" || !shares || s.sharedLogins == nil {
+		return llmproxy.APIKey{}, errors.New("this session does not use Pi's shared logins. Run /login in it")
+	}
+	if key.Key, err = s.sharedLogins.PiAPIKey(piProvider); err != nil {
+		return llmproxy.APIKey{}, err
+	}
+	if key.Key == "" {
+		return llmproxy.APIKey{}, fmt.Errorf("this node keeps no API key for %s. Run /login in a Pi session", piProvider)
+	}
+	return key, nil
 }
 
 // APIKeyForSessionWithoutSandbox is the key the host adds to requests from a session with no sandbox,
 // which reach it on deepcove's local address. A session in a VM is refused, since it has a channel of
 // its own.
-func (s *Service) APIKeyForSessionWithoutSandbox(sessionID string) (llmproxy.APIKey, error) {
+func (s *Service) APIKeyForSessionWithoutSandbox(sessionID, piProvider string) (llmproxy.APIKey, error) {
+	// A session with no sandbox uses the logins on its own machine, so no key is kept for it.
+	if piProvider != "" {
+		return llmproxy.APIKey{}, errors.New("a session with no sandbox uses the Pi logins on its machine")
+	}
 	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
 	if err != nil {
 		return llmproxy.APIKey{}, err

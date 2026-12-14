@@ -55,6 +55,11 @@ type Provider interface {
 	Account(ctx context.Context, accessToken string) (Account, error)
 }
 
+// sessionCopier is a provider with more than the refresh token to keep out of a session.
+type sessionCopier interface {
+	SessionCopy(login Login) Login
+}
+
 // Account is who a login belongs to, as the vendor says.
 type Account struct {
 	ID   string
@@ -136,6 +141,9 @@ func (k *Keeper) ForSession(ctx context.Context, agent string) (Login, error) {
 		login = refreshed
 	}
 	login.RefreshToken = ""
+	if provider, ok := provider.(sessionCopier); ok {
+		login = provider.SessionCopy(login)
+	}
 	return login, nil
 }
 

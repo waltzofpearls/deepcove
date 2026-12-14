@@ -65,7 +65,9 @@ func TestKeysFor(t *testing.T) {
 		want  []string
 	}{
 		{agent: "claude", want: []string{"claude"}},
-		{agent: "pi", want: []string{"pi/openai-codex"}},
+		{agent: "pi", want: []string{
+			"pi/openai-codex", "pi/anthropic", "pi/openai", "pi/google", "pi/xai", "pi/deepseek", "pi/mistral", "pi/groq",
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.agent, func(t *testing.T) {

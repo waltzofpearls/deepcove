@@ -38,15 +38,40 @@ const AuthTokenPrefix = "deepcove-"
 // AuthToken is the value one session's agent sends.
 func AuthToken(sessionID string) string { return AuthTokenPrefix + sessionID }
 
-// sessionFrom reads the session id back out, or "" when nothing recognisable is there. Most agents send
-// their key as a bearer token, but an Anthropic style client, such as Pi's, sends it in X-Api-Key.
+// keyHeaders are the headers an agent sends its key in. Most send a bearer token, an Anthropic style
+// client sends X-Api-Key, and a Gemini style one X-Goog-Api-Key.
+var keyHeaders = []string{"Authorization", "X-Api-Key", "X-Goog-Api-Key"}
+
+// sessionFrom reads the session id back out, or "" when nothing recognisable is there.
 func sessionFrom(h http.Header) string {
-	for _, v := range []string{strings.TrimPrefix(h.Get("Authorization"), "Bearer "), h.Get("X-Api-Key")} {
-		if strings.HasPrefix(v, AuthTokenPrefix) {
-			return strings.TrimPrefix(v, AuthTokenPrefix)
+	sessionID, _ := sessionAndKeyHeader(h)
+	return sessionID
+}
+
+// sessionAndKeyHeader also says which header carried the session's token.
+func sessionAndKeyHeader(h http.Header) (sessionID, header string) {
+	for _, header := range keyHeaders {
+		if value := strings.TrimPrefix(h.Get(header), "Bearer "); strings.HasPrefix(value, AuthTokenPrefix) {
+			return strings.TrimPrefix(value, AuthTokenPrefix), header
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// PiProvidersPath is the path Pi's requests arrive under, each model provider's under its own name, so
+// one address can stand in for every provider.
+const PiProvidersPath = "/pi"
+
+// piProviderFrom reads the provider back out of a request's path, with the part of the path that named it.
+func piProviderFrom(path string) (providerID, prefix string) {
+	rest, ok := strings.CutPrefix(path, PiProvidersPath+"/")
+	if !ok {
+		return "", ""
+	}
+	if providerID, _, _ = strings.Cut(rest, "/"); providerID == "" {
+		return "", ""
+	}
+	return providerID, PiProvidersPath + "/" + providerID
 }
 
 // LLMEndpoint is what a sandbox uses instead of the provider's URL.
@@ -81,8 +106,10 @@ var errNoProxy = errors.New("no llm proxy is configured on this node")
 // Forwarder sends a guest's requests on to the proxy.
 type Forwarder struct {
 	configuredProxy func() Proxy
-	// apiKeyFor is the user's API key for a session that uses it, an empty key for any other.
-	apiKeyFor func(sessionID string) (APIKey, error)
+	// apiKeyFor is the user's API key for a session that uses it, an empty key for any other. piProvider
+	// is the model provider a Pi request names, empty for an agent with one vendor. Asked without a
+	// session too for such a request, which then goes to the provider as the agent sent it.
+	apiKeyFor func(sessionID, piProvider string) (APIKey, error)
 	client    func() *http.Client
 	// onError records what the agent was told, so the same failure is visible on the host. Nil is quiet.
 	onError func(error)
@@ -96,7 +123,7 @@ type Forwarder struct {
 // all three can change while a VM runs.
 func NewForwarder(
 	configuredProxy func() Proxy,
-	apiKeyFor func(sessionID string) (APIKey, error),
+	apiKeyFor func(sessionID, piProvider string) (APIKey, error),
 	client func() *http.Client,
 	onError func(error),
 	onRequest func(sessionID, method, path string),
@@ -118,10 +145,14 @@ func NewForwarder(
 			r.SetURL(to.url)
 			r.Out.Host = to.url.Host
 			// The session id is for this machine, not for the proxy or the provider, so it goes no further.
-			// Neither does a key the agent sent itself.
-			r.Out.Header.Del("Authorization")
-			r.Out.Header.Del("X-Api-Key")
+			// Neither does a key the agent sent itself, unless the agent is using its own.
+			if !to.withAgentsOwnKey {
+				for _, header := range keyHeaders {
+					r.Out.Header.Del(header)
+				}
+			}
 			switch {
+			case to.withAgentsOwnKey:
 			case to.apiKey.Key == "":
 				r.Out.Header.Set("Authorization", "Bearer deepcove")
 			case to.apiKey.Provider.KeyHeader == "Authorization":
@@ -171,7 +202,7 @@ func (f *Forwarder) current() (route, error) {
 // roundTrip reaches the proxy over the tailnet once this node has signed in. The provider is on the
 // internet, so a request with the API key always takes the ordinary network.
 func (f *Forwarder) roundTrip(r *http.Request) (*http.Response, error) {
-	if routeFrom(r.Context()).apiKey.Key == "" && f.client != nil {
+	if to := routeFrom(r.Context()); to.apiKey.Key == "" && !to.withAgentsOwnKey && f.client != nil {
 		if c := f.client(); c != nil && c.Transport != nil {
 			return c.Transport.RoundTrip(r)
 		}
@@ -182,8 +213,9 @@ func (f *Forwarder) roundTrip(r *http.Request) (*http.Response, error) {
 // handler answers one request. No proxy configured is an error the agent can read, not a hang.
 func (f *Forwarder) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sessionID := sessionFrom(r.Header)
-		to, err := f.route(sessionID)
+		sessionID, keyHeader := sessionAndKeyHeader(r.Header)
+		piProvider, piPrefix := piProviderFrom(r.URL.Path)
+		to, err := f.route(sessionID, piProvider, keyHeader)
 		if err != nil {
 			f.fail(w, err)
 			return
@@ -193,7 +225,8 @@ func (f *Forwarder) handler() http.Handler {
 		}
 		// Without this, Go closes the request when the response starts, which can cut both short.
 		_ = http.NewResponseController(w).EnableFullDuplex()
-		f.proxy.ServeHTTP(w, r.WithContext(withRoute(r.Context(), to)))
+		// The provider's own address takes the place of the part of the path that named it.
+		http.StripPrefix(piPrefix, f.proxy).ServeHTTP(w, r.WithContext(withRoute(r.Context(), to)))
 	})
 }
 
@@ -240,19 +273,29 @@ type route struct {
 	url     *url.URL
 	apiKey  APIKey
 	headers http.Header
+	// withAgentsOwnKey sends the request to the provider with the key the agent itself put on it.
+	withAgentsOwnKey bool
 }
 
-// route picks the provider for a session that logs in with the API key, and the proxy for any other.
-func (f *Forwarder) route(sessionID string) (route, error) {
-	if f.apiKeyFor != nil && sessionID != "" {
-		key, err := f.apiKeyFor(sessionID)
+// route picks the provider for a session that logs in with the API key, and the proxy for any other. A
+// request that names one of Pi's providers always goes to that provider: with the key the host keeps
+// when keyHeader carried a sharing session's token, and as Pi sent it otherwise.
+func (f *Forwarder) route(sessionID, piProvider, keyHeader string) (route, error) {
+	if f.apiKeyFor != nil && (sessionID != "" || piProvider != "") {
+		key, err := f.apiKeyFor(sessionID, piProvider)
 		if err != nil {
 			return route{}, err
 		}
-		if key.Key != "" {
-			provider, err := url.Parse(key.Provider.URL)
-			return route{url: provider, apiKey: key}, err
+		if piProvider != "" {
+			key.Provider.KeyHeader = keyHeader
 		}
+		if key.Key != "" || piProvider != "" {
+			provider, err := url.Parse(key.Provider.URL)
+			return route{url: provider, apiKey: key, withAgentsOwnKey: key.Key == ""}, err
+		}
+	}
+	if piProvider != "" {
+		return route{}, fmt.Errorf("this node keeps no API keys for Pi's providers")
 	}
 	return f.current()
 }

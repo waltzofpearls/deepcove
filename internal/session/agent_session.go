@@ -181,6 +181,9 @@ func (s *Service) agentLaunchCommand(sess *Session, runtime sandbox.Sandbox) ([]
 			// Carries the session id, which is how the host tells apart sessions sharing a machine. The
 			// proxy and the provider never see it: it is replaced on the way out.
 			agent.API.TokenEnv+"="+llmproxy.AuthToken(sess.ID))
+	} else if _, ok := runtime.(sandbox.LLMForwarder); ok && agent.API.HostKeepsProviderKeys {
+		// The VM sends these providers' requests to the host, which tells a sharing session by this token.
+		argv = append(argv, agent.API.TokenEnv+"="+llmproxy.AuthToken(sess.ID))
 	}
 	provisioner, ok := runtime.(sandbox.AgentProvisioner)
 	if !ok {

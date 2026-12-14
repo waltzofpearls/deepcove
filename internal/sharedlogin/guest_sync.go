@@ -30,6 +30,9 @@ var loginFiles = map[string]func(home string) LoginFiles{
 // For Pi the key names one provider, and the file is Pi's own.
 func LoginFilesFor(key, home string) LoginFiles {
 	if providerID, ok := strings.CutPrefix(key, piKeyPrefix); ok {
+		if _, keepsKey := PiKeyProviderByID(providerID); keepsKey {
+			return piKeyFiles{home: home, providerID: providerID}
+		}
 		return piLoginFiles{home: home, providerID: providerID}
 	}
 	files, ok := loginFiles[key]
@@ -54,6 +57,9 @@ func Providers(client *http.Client, runPi func(ctx context.Context, configDir st
 	piAccountChecks := map[string]func(context.Context, string) (Account, error){"openai-codex": codex.Account}
 	for _, providerID := range piSharedProviders {
 		providers[piKeyPrefix+providerID] = &piProvider{providerID: providerID, runPi: runPi, account: piAccountChecks[providerID]}
+	}
+	for _, provider := range piKeyProviders {
+		providers[piKeyPrefix+provider.ID] = piKeyProvider{name: provider.Name}
 	}
 	return providers
 }

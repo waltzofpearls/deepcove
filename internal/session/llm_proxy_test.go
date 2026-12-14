@@ -136,6 +136,22 @@ func TestAgentLaunchCommand(t *testing.T) {
 			},
 		},
 		{
+			name:    "Pi in a VM gets its token, whichever login it uses, for the keys the host keeps",
+			agent:   "pi",
+			runtime: forwarding,
+			mode:    LoginShared,
+			want: []string{
+				"env", "-u", "DEEPCOVE_LLM_BASE_URL", "-u", "DEEPCOVE_LLM_TOKEN", "DEEPCOVE_SESSION_ID=s1",
+				"DEEPCOVE_LLM_TOKEN=deepcove-s1", sandbox.SandboxedAgentLaunchPath("pi"),
+			},
+		},
+		{
+			name:    "Pi with no sandbox gets none, it uses the logins on its machine",
+			agent:   "pi",
+			runtime: onThisMachine,
+			want:    []string{"env", "-u", "DEEPCOVE_LLM_BASE_URL", "-u", "DEEPCOVE_LLM_TOKEN", "DEEPCOVE_SESSION_ID=s1", "agent-launch"},
+		},
+		{
 			name:    "a session that wants nothing is cleared of any address the machine carries",
 			runtime: forwarding,
 			want: []string{

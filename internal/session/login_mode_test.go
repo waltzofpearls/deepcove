@@ -207,12 +207,96 @@ func TestService_APIKeyFor(t *testing.T) {
 			if sandboxID == "" {
 				sandboxID = sandbox.ID(sess.SandboxID)
 			}
-			got, err := svc.APIKeyFor(sandboxID, sess.ID)
+			got, err := svc.APIKeyFor(sandboxID, sess.ID, "")
 			if (err != nil) != tc.wantErr || got.Key != tc.want {
 				t.Errorf("APIKeyFor = %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
 			}
 			if got.Key != "" && got.Provider != agents["claude"].API.Provider {
 				t.Errorf("APIKeyFor sends the key to %+v, want Claude's provider", got.Provider)
+			}
+		})
+	}
+}
+
+func TestService_APIKeyFor_PiProvider(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, database := newTestService(t)
+	store := NewSharedLoginStore(database)
+	svc.SetSharedLogins(sharedlogin.NewKeeper(store, sharedlogin.Providers(nil, nil)), store)
+	_ = store.Save("pi/anthropic", sharedlogin.Login{AccessToken: "sk-ant-kept"})
+	sharing, err := svc.Create(ctx, CreateRequest{Agent: "pi", LoginMode: LoginShared})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	ownLogin, err := svc.Create(ctx, CreateRequest{Agent: "pi", LoginMode: LoginInSession})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	claude, err := svc.Create(ctx, CreateRequest{Agent: "claude"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	cases := []struct {
+		name      string
+		session   *Session
+		sandboxID sandbox.ID
+		provider  string
+		wantKey   string
+		wantURL   string
+		wantErr   bool
+	}{
+		{name: "a sharing Pi session gets the key the host keeps", session: sharing, provider: "anthropic", wantKey: "sk-ant-kept", wantURL: "https://api.anthropic.com"},
+		{name: "a provider with no key kept is an error the user can act on", session: sharing, provider: "google", wantErr: true},
+		{name: "a provider nobody listed is refused", session: sharing, provider: "elsewhere", wantErr: true},
+		{name: "a Pi session with its own login gets no kept key", session: ownLogin, provider: "anthropic", wantErr: true},
+		{name: "another agent's session gets no kept key", session: claude, provider: "anthropic", wantErr: true},
+		{name: "another VM naming the sharing session gets no key", session: sharing, sandboxID: "another-vm", provider: "anthropic", wantErr: true},
+		{name: "a request with its own key is only told where the provider is", provider: "anthropic", wantURL: "https://api.anthropic.com"},
+		{name: "a request with its own key for a provider nobody listed is refused", provider: "elsewhere", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sessionID, sandboxID := "", tc.sandboxID
+			if tc.session != nil {
+				sessionID = tc.session.ID
+				if sandboxID == "" {
+					sandboxID = sandbox.ID(tc.session.SandboxID)
+				}
+			}
+			got, err := svc.APIKeyFor(sandboxID, sessionID, tc.provider)
+			if (err != nil) != tc.wantErr || got.Key != tc.wantKey || got.Provider.URL != tc.wantURL {
+				t.Errorf("APIKeyFor = %+v, %v; want the key %q for %q, an error: %v", got, err, tc.wantKey, tc.wantURL, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestService_APIKeyFor_PiProviderOnTheWorkspaceVM(t *testing.T) {
+	cases := []struct {
+		name        string
+		nodeDefault LoginMode
+		wantKey     string
+		wantErr     bool
+	}{
+		{name: "the machine shares Pi's logins, so a session on it gets the key whatever its own mode", nodeDefault: LoginShared, wantKey: "sk-ant-kept"},
+		{name: "the machine does not share, so no session on it gets the key", nodeDefault: LoginInSession, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := workspaceService(t)
+			store := NewSharedLoginStore(db.OpenForTest(t))
+			svc.SetSharedLogins(sharedlogin.NewKeeper(store, sharedlogin.Providers(nil, nil)), store)
+			_ = store.Save("pi/anthropic", sharedlogin.Login{AccessToken: "sk-ant-kept"})
+			sess, err := svc.Create(context.Background(), CreateRequest{Agent: "pi", OnWorkspaceVM: true, LoginMode: LoginInSession})
+			if err != nil {
+				t.Fatalf("create: %v", err)
+			}
+			if err := store.SetDefaultLoginMode("pi", tc.nodeDefault); err != nil {
+				t.Fatal(err)
+			}
+			got, err := svc.APIKeyFor(sandbox.ID(sess.SandboxID), sess.ID, "anthropic")
+			if (err != nil) != tc.wantErr || got.Key != tc.wantKey {
+				t.Errorf("APIKeyFor = %q, %v; want %q, an error: %v", got.Key, err, tc.wantKey, tc.wantErr)
 			}
 		})
 	}
@@ -237,18 +321,20 @@ func TestService_APIKeyForSessionWithoutSandbox(t *testing.T) {
 		t.Fatalf("create in a VM: %v", err)
 	}
 	cases := []struct {
-		name      string
-		sessionID string
-		want      string
-		wantErr   bool
+		name       string
+		sessionID  string
+		piProvider string
+		want       string
+		wantErr    bool
 	}{
 		{name: "a session with no sandbox gets its key", sessionID: onThisMachine.ID, want: "sk-ant-1234"},
+		{name: "no key is kept for Pi's providers with no sandbox", sessionID: onThisMachine.ID, piProvider: "anthropic", wantErr: true},
 		{name: "a session in a VM is refused, it has its own way out", sessionID: inAVM.ID, wantErr: true},
 		{name: "an unknown session is refused", sessionID: "nobody", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := svc.APIKeyForSessionWithoutSandbox(tc.sessionID)
+			got, err := svc.APIKeyForSessionWithoutSandbox(tc.sessionID, tc.piProvider)
 			if (err != nil) != tc.wantErr || got.Key != tc.want {
 				t.Errorf("got %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
 			}

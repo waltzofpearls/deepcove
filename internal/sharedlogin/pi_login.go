@@ -21,14 +21,17 @@ const piKeyPrefix = "pi/"
 var piSharedProviders = []string{"openai-codex"}
 
 // KeysFor lists the keys an agent's shared logins are kept under: its own name, or one per provider
-// for Pi.
+// for Pi, whether the host keeps that provider's account sign in or its API key.
 func KeysFor(agent string) []string {
 	if agent != "pi" {
 		return []string{agent}
 	}
-	keys := make([]string, 0, len(piSharedProviders))
+	keys := make([]string, 0, len(piSharedProviders)+len(piKeyProviders))
 	for _, provider := range piSharedProviders {
 		keys = append(keys, piKeyPrefix+provider)
+	}
+	for _, provider := range piKeyProviders {
+		keys = append(keys, piKeyPrefix+provider.ID)
 	}
 	return keys
 }
@@ -80,7 +83,7 @@ func (p *piProvider) Refresh(ctx context.Context, login Login) (Login, error) {
 	authPath := filepath.Join(configDir, "auth.json")
 	// Written as already expired, so Pi asks the vendor rather than reuse what a session offered.
 	expired := piLoginEntry{Type: "oauth", Access: login.AccessToken, Refresh: login.RefreshToken}
-	if err := writePiLoginEntry(authPath, p.providerID, &expired); err != nil {
+	if err := writePiLoginEntry(authPath, p.providerID, expired); err != nil {
 		return Login{}, err
 	}
 	if err := p.runPi(ctx, configDir, "auth", "print-bearer-token", "--provider", p.providerID); err != nil {
@@ -153,9 +156,9 @@ func readPiLoginEntry(path, providerID string) (*piLoginEntry, error) {
 	return &entry, nil
 }
 
-// writePiLoginEntry sets one provider's account sign in, or removes it when entry is nil. Every other
-// provider's entry stays as Pi left it.
-func writePiLoginEntry(path, providerID string, entry *piLoginEntry) error {
+// writePiLoginEntry sets one provider's login, or removes it when entry is nil. Every other provider's
+// entry stays as Pi left it.
+func writePiLoginEntry(path, providerID string, entry any) error {
 	entries, err := readSettings(path)
 	if err != nil {
 		return err
@@ -225,7 +228,7 @@ func (f piLoginFiles) WriteTokens(login Login) error {
 	if refreshToken == "" {
 		refreshToken = piHostRefreshes
 	}
-	return writePiLoginEntry(f.TokenPath(), f.providerID, &piLoginEntry{
+	return writePiLoginEntry(f.TokenPath(), f.providerID, piLoginEntry{
 		Type: "oauth", Access: login.AccessToken, Refresh: refreshToken, Expires: login.ExpiresAt.UnixMilli(),
 	})
 }

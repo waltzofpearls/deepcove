@@ -66,10 +66,11 @@ func TestSharedLoginEndpoints(t *testing.T) {
 			_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 			_ = store.SaveOtherAccounts("claude", tc.others)
 			if !tc.noKeeper {
-				svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{
-					"claude":          staticProvider{owners: map[string]string{"b": "account-2"}},
-					"pi/openai-codex": staticProvider{},
-				}), store)
+				// Every provider of Pi's, and Claude. Codex is left out as the agent that cannot share.
+				providers := sharedlogin.Providers(nil, nil)
+				delete(providers, "codex")
+				providers["claude"] = staticProvider{owners: map[string]string{"b": "account-2"}}
+				svc.SetSharedLogins(sharedlogin.NewKeeper(store, providers), store)
 			}
 			mux := http.NewServeMux()
 			svc.AttachRoutes(mux)
@@ -112,6 +113,14 @@ func TestService_sharedLoginStatus(t *testing.T) {
 			wantAccount: "a@example.com", wantIn: true,
 		},
 		{
+			name:  "Pi with an account sign in and an API key",
+			agent: "pi", stored: map[string]sharedlogin.Login{
+				"pi/openai-codex": {AccessToken: "a", AccountName: "a@example.com"},
+				"pi/google":       {AccessToken: "k", AccountName: "Gemini API key ending 4f2a"},
+			},
+			wantAccount: "a@example.com, Gemini API key ending 4f2a", wantIn: true,
+		},
+		{
 			name:  "an agent with one login",
 			agent: "claude", stored: map[string]sharedlogin.Login{"claude": {AccessToken: "a", AccountName: "c@example.com"}},
 			wantAccount: "c@example.com", wantIn: true,
@@ -124,9 +133,7 @@ func TestService_sharedLoginStatus(t *testing.T) {
 			for key, login := range tc.stored {
 				_ = store.Save(key, login)
 			}
-			svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{
-				"claude": staticProvider{}, "pi/openai-codex": staticProvider{},
-			}), store)
+			svc.SetSharedLogins(sharedlogin.NewKeeper(store, sharedlogin.Providers(nil, nil)), store)
 			got, err := svc.sharedLoginStatus(tc.agent)
 			if err != nil || got.LoggedIn != tc.wantIn || got.Account != tc.wantAccount {
 				t.Errorf("got %+v, %v; want logged in %v as %q", got, err, tc.wantIn, tc.wantAccount)

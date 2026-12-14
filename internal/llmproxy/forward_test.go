@@ -412,7 +412,7 @@ func TestForwarder_route(t *testing.T) {
 						Headers: tc.proxyHeaders,
 					}
 				},
-				func(sessionID string) (APIKey, error) {
+				func(sessionID, _ string) (APIKey, error) {
 					if sessionID == "broken" {
 						return APIKey{}, errors.New("no API key is saved")
 					}
@@ -505,7 +505,7 @@ func TestForwarder_LocalHandler(t *testing.T) {
 				func() Proxy {
 					return Proxy{URL: upstream.URL, Headers: http.Header{"X-Gateway-Token": {"secret"}}}
 				},
-				func(sessionID string) (APIKey, error) {
+				func(sessionID, _ string) (APIKey, error) {
 					if sessionID == "unknown" {
 						return APIKey{}, errors.New("no such session")
 					}
@@ -653,5 +653,111 @@ func TestForwarder_ResponseStartsBeforeTheUploadEnds(t *testing.T) {
 	rest, err := io.ReadAll(resp.Body)
 	if err != nil || string(rest) != "first-rest" {
 		t.Errorf("the response ended with %q, %v; want the whole upload echoed back", rest, err)
+	}
+}
+
+func TestForwarder_PiProvider(t *testing.T) {
+	type seen struct{ server, path, authorization, apiKey, googleAPIKey string }
+	var got seen
+	record := func(server string) http.HandlerFunc {
+		return func(_ http.ResponseWriter, r *http.Request) {
+			got = seen{server, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("X-Goog-Api-Key")}
+		}
+	}
+	provider := httptest.NewServer(record("provider"))
+	defer provider.Close()
+	proxy := httptest.NewServer(record("proxy"))
+	defer proxy.Close()
+
+	cases := []struct {
+		name       string
+		path       string
+		header     string
+		value      string
+		want       seen
+		wantStatus int
+	}{
+		{
+			name: "a sharing session's token in X-Api-Key becomes the key the host keeps",
+			path: "/pi/anthropic/v1/messages", header: "X-Api-Key", value: AuthToken("sharing"),
+			want: seen{server: "provider", path: "/base/v1/messages", apiKey: "kept-key"},
+		},
+		{
+			name: "a bearer token becomes a bearer key",
+			path: "/pi/anthropic/chat/completions", header: "Authorization", value: "Bearer " + AuthToken("sharing"),
+			want: seen{server: "provider", path: "/base/chat/completions", authorization: "Bearer kept-key"},
+		},
+		{
+			name: "a Gemini style token becomes a Gemini style key",
+			path: "/pi/anthropic/models/gemini:generate", header: "X-Goog-Api-Key", value: AuthToken("sharing"),
+			want: seen{server: "provider", path: "/base/models/gemini:generate", googleAPIKey: "kept-key"},
+		},
+		{
+			name: "a session's own key goes to the provider as it is, not to the proxy",
+			path: "/pi/anthropic/v1/messages", header: "X-Api-Key", value: "the-sessions-own-key",
+			want: seen{server: "provider", path: "/base/v1/messages", apiKey: "the-sessions-own-key"},
+		},
+		{
+			name: "a sharing session with no key kept is told why",
+			path: "/pi/anthropic/v1/messages", header: "X-Api-Key", value: AuthToken("no-key-kept"),
+			wantStatus: http.StatusBadGateway,
+		},
+		{
+			name: "a provider the host keeps no key for is refused",
+			path: "/pi/elsewhere/v1/messages", header: "X-Api-Key", value: "the-sessions-own-key",
+			wantStatus: http.StatusBadGateway,
+		},
+		{
+			name: "any other path still goes to the proxy",
+			path: "/v1/messages", header: "Authorization", value: "Bearer " + AuthToken("sharing"),
+			want: seen{server: "proxy", path: "/v1/messages", authorization: "Bearer deepcove"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got = seen{}
+			forwarder := NewForwarder(
+				func() Proxy { return Proxy{URL: proxy.URL} },
+				func(sessionID, piProvider string) (APIKey, error) {
+					switch {
+					case piProvider == "":
+						return APIKey{}, nil
+					case piProvider != "anthropic":
+						return APIKey{}, errors.New("no key is kept for that provider")
+					case sessionID == "no-key-kept":
+						return APIKey{}, errors.New("this node keeps no API key for anthropic")
+					}
+					key := APIKey{Provider: Provider{URL: provider.URL + "/base"}}
+					if sessionID == "sharing" {
+						key.Key = "kept-key"
+					}
+					return key, nil
+				},
+				func() *http.Client { return nil },
+				nil, nil,
+			)
+			guest, host := net.Pipe()
+			go func() { _ = forwarder.Serve(host) }()
+			defer func() { _ = guest.Close() }()
+			_ = guest.SetDeadline(time.Now().Add(5 * time.Second))
+
+			req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1:9100"+tc.path, nil)
+			req.Header.Set(tc.header, tc.value)
+			if err := req.Write(guest); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+			resp, err := http.ReadResponse(bufio.NewReader(guest), req)
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			_ = resp.Body.Close()
+			wantStatus := tc.wantStatus
+			if wantStatus == 0 {
+				wantStatus = http.StatusOK
+			}
+			if resp.StatusCode != wantStatus || got != tc.want {
+				t.Errorf("status %d, the request arrived as %+v; want status %d, %+v", resp.StatusCode, got, wantStatus, tc.want)
+			}
+		})
 	}
 }

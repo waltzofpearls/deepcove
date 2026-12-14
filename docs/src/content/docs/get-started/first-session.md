@@ -51,9 +51,11 @@ To log in inside a session, run `/login` in Claude Code. In Codex, sign in with 
 browser login cannot reach back into a VM.
 
 Pi logs in to the model providers you choose, with `/login` inside a session. With **Pi's shared logins**,
-a ChatGPT sign in you make in one Pi session is kept on that machine and used by your other Pi sessions
-there. A login to any other provider stays in the session you made it in. Pi can also use the LLM proxy if
-one is set up.
+a ChatGPT sign in or an API key you add in one Pi session is kept on that machine and used by your other
+Pi sessions there. API keys are shared for Anthropic, OpenAI, Gemini, xAI, DeepSeek, Mistral and Groq, and
+the key itself never stays inside a session. A login to any other provider stays in the session you made
+it in. A Pi session that was already running picks its model with `/model` once the login arrives. Pi can
+also use the LLM proxy if one is set up.
 
 ## Pick a size
 

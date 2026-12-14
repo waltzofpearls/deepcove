@@ -94,6 +94,9 @@ type AgentAPI struct {
 	// BaseURLEnv and TokenEnv point the agent at the host. The token carries the session id.
 	BaseURLEnv string
 	TokenEnv   string
+	// HostKeepsProviderKeys is for an agent with many model providers, some of whose API keys the host
+	// keeps. Every session of it in a VM gets its token, which a sharing session sends in place of a key.
+	HostKeepsProviderKeys bool
 	// ClearEnv is every variable the agent could take an address or a credential from. All of them are
 	// cleared before each start, so a mode that is off is off whatever the machine left behind.
 	ClearEnv []string
@@ -252,9 +255,10 @@ var agents = map[string]AgentSpec{
 		},
 		API: AgentAPI{
 			// Pi has no variables for these, so its launch script turns them into its models file.
-			BaseURLEnv: "DEEPCOVE_LLM_BASE_URL",
-			TokenEnv:   "DEEPCOVE_LLM_TOKEN",
-			ClearEnv:   []string{"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN"},
+			BaseURLEnv:            "DEEPCOVE_LLM_BASE_URL",
+			TokenEnv:              "DEEPCOVE_LLM_TOKEN",
+			HostKeepsProviderKeys: true,
+			ClearEnv:              []string{"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN"},
 		},
 	},
 }
