@@ -36,7 +36,7 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 	// An agent with no login to share, such as Pi, still has the other login choices.
 	var status sharedlogin.Status
 	if slices.Contains(spec.LoginModes, LoginShared) {
-		status, err = s.sharedLogins.Status(agent)
+		status, err = s.sharedLoginStatus(agent)
 		if err != nil {
 			return sharedLoginView{}, err
 		}
@@ -54,6 +54,41 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 		view.APIKeyEnding = key[len(key)-4:]
 	}
 	return view, nil
+}
+
+// sharedLoginStatus is an agent's shared login. Pi has one per provider, which are shown as one: logged
+// in when any is, with every account named, and the first login waiting for the user.
+func (s *Service) sharedLoginStatus(agent string) (sharedlogin.Status, error) {
+	var status sharedlogin.Status
+	var accounts []string
+	for _, key := range sharedlogin.KeysFor(agent) {
+		one, err := s.sharedLogins.Status(key)
+		if err != nil {
+			return sharedlogin.Status{}, err
+		}
+		if one.LoggedIn {
+			status.LoggedIn = true
+			accounts = append(accounts, one.Account)
+		}
+		if status.Waiting == nil {
+			status.Waiting = one.Waiting
+		}
+	}
+	status.Account = strings.Join(slices.DeleteFunc(accounts, func(account string) bool {
+		return account == ""
+	}), ", ")
+	return status, nil
+}
+
+// waitingLoginKey is the key of the agent's login that waits for the user, its first key when none does.
+func (s *Service) waitingLoginKey(agent string) string {
+	keys := sharedlogin.KeysFor(agent)
+	for _, key := range keys {
+		if one, err := s.sharedLogins.Status(key); err == nil && one.Waiting != nil {
+			return key
+		}
+	}
+	return keys[0]
 }
 
 // handleGetSharedLogin serves GET /api/shared-logins/{agent}.
@@ -79,7 +114,7 @@ func (s *Service) handleSaveLoginSettings(w http.ResponseWriter, r *http.Request
 	}
 	agentName := r.PathValue("agent")
 	agent, err := resolveAgent(agentName)
-	if err != nil || !s.sharedLogins.CanShare(agentName) {
+	if err != nil || !s.sharedLogins.CanShare(sharedlogin.KeysFor(agentName)[0]) {
 		writeErrorCode(w, http.StatusNotFound, codeNotFound, agentName+" has no login settings")
 		return
 	}
@@ -133,7 +168,7 @@ func (s *Service) answerWaitingLogin(w http.ResponseWriter, r *http.Request, ans
 		return
 	}
 	agent := r.PathValue("agent")
-	err := answer(s.sharedLogins, r.Context(), agent)
+	err := answer(s.sharedLogins, r.Context(), s.waitingLoginKey(agent))
 	if errors.Is(err, sharedlogin.ErrNoWaitingLogin) {
 		// Another tab or the Settings page answered first.
 		writeErrorCode(w, http.StatusConflict, codeConflict, "That choice was already made.")

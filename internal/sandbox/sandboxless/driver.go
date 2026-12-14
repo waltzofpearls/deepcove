@@ -93,7 +93,7 @@ func NewDriver(stateDir, agentHome, ipcDir string) (*Driver, error) {
 		stateDir:       stateDir,
 		agentHome:      agentHome,
 		socketDir:      socketDir,
-		installAgent:   runInstall,
+		installAgent:   RunInstall,
 		killServer:     killTmuxServer,
 		serverAlive:    tmuxServerAlive,
 		tmuxCallBudget: tmuxCallBudget,

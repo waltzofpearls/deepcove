@@ -4,6 +4,7 @@
   import type { Agent, NodeInfo } from '$lib/api/types';
 
   let { agent, nodes }: { agent: Agent; nodes: NodeInfo[] } = $props();
+  const savesApiKey = $derived(agent.login_modes.includes('api_key'));
 </script>
 
 <section class="space-y-3 rounded-xl border border-border bg-card p-4 md:col-span-2">
@@ -15,14 +16,15 @@
       <div>Node</div>
       <div>Logged in as</div>
       <div>New sessions use</div>
-      <div>API key</div>
+      {#if savesApiKey}<div>API key</div>{/if}
     </div>
     {#each nodes as node (node.stable_node_id || node.hostname)}
       <AgentLoginRow {agent} {node} />
     {/each}
     <p class="border-t border-border pt-3 text-xs text-muted-foreground">
       Log in once in a session, and the other sessions on that node share it. Each session can
-      change how it logs in, in its settings. An API key never enters a session.
+      change how it logs in, in its settings.
+      {#if savesApiKey}An API key never enters a session.{/if}
     </p>
   {/if}
 </section>

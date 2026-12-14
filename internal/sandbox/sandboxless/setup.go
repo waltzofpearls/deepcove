@@ -223,13 +223,13 @@ func createAgentHome(path string) error {
 	return proveWritable(path)
 }
 
-// runInstall runs the agent's own install command with HOME pointed at the shared agent home, which is
-// where the installers put things. Nothing outside deepcove's data directory is written.
+// RunInstall runs an agent's own install command with HOME pointed at agentHome, which is where the
+// installers put things. Nothing outside deepcove's data directory is written.
 //
 // It runs in a session of its own, which has no terminal. An installer that finds one can ask a question
 // on it and wait for an answer nobody is there to type. A new session is also a new process group, which
 // is what killGroup stops.
-func runInstall(ctx context.Context, agentHome, install string) (string, error) {
+func RunInstall(ctx context.Context, agentHome, install string) (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", install)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error { return killGroup(cmd) }

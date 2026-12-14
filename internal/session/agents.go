@@ -70,6 +70,10 @@ type AgentSpec struct {
 	LoginModes []LoginMode `json:"login_modes"`
 	// LoginHint says how to log in inside a session, for the login picker.
 	LoginHint string `json:"login_hint"`
+	// SharedLoginLabel and SharedLoginDetail name the shared login in the picker, for an agent whose
+	// shared login is not one account.
+	SharedLoginLabel  string `json:"shared_login_label,omitempty"`
+	SharedLoginDetail string `json:"shared_login_detail,omitempty"`
 	// APIKeyExample is what the vendor's API keys start with, for the key field in Settings.
 	APIKeyExample string        `json:"api_key_example"`
 	Sandboxed     SandboxedSpec `json:"sandboxed"`
@@ -223,10 +227,13 @@ var agents = map[string]AgentSpec{
 	"pi": {
 		Name:        "pi",
 		DisplayName: "Pi",
-		// Pi logs in to other vendors, each with its own rules, so sharing one of those logins is not offered.
-		LoginModes:       []LoginMode{LoginInSession, LoginWithLLMProxy},
-		LoginHint:        "Run /login in this session.",
-		AgentStateSource: AgentStateFromEscapeSequence,
+		// Pi logs in to model providers. The host keeps and renews the account sign ins it can, one login
+		// per provider, and a session holds no refresh token.
+		LoginModes:        []LoginMode{LoginInSession, LoginShared, LoginWithLLMProxy},
+		LoginHint:         "Run /login in this session.",
+		SharedLoginLabel:  "Pi's shared logins",
+		SharedLoginDetail: "The same logins as your other Pi sessions on this node.",
+		AgentStateSource:  AgentStateFromEscapeSequence,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
 			OfficialImage: agentsImage,
@@ -240,7 +247,7 @@ var agents = map[string]AgentSpec{
 		Sandboxless: SandboxlessSpec{
 			Binary: "pi",
 			// HOME is the shared agent home, so nothing outside deepcove's data directory is written.
-			Install:   piInstall + "install_pi\n",
+			Install:   PiInstallCommand(),
 			LaunchCmd: agentStateFolder + piRun + piSandboxlessLaunch,
 		},
 		API: AgentAPI{
@@ -250,6 +257,11 @@ var agents = map[string]AgentSpec{
 			ClearEnv:   []string{"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN"},
 		},
 	},
+}
+
+// PiInstallCommand installs Pi under $HOME. The node runs it too, to renew the logins Pi shares.
+func PiInstallCommand() string {
+	return piInstall + "install_pi\n"
 }
 
 // IsKnownAgent reports whether name is an agent deepcove can run.
