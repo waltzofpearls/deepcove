@@ -58,6 +58,18 @@ type Config struct {
 	// SharedLoginAgents are the agents whose shared login this guest keeps up to date. Empty means each
 	// agent logs in on its own.
 	SharedLoginAgents []string `json:"shared_login_agents,omitempty"`
+	// KeyProxy is how the guest reaches the host's key proxy. Nil when the host has none.
+	KeyProxy *KeyProxy `json:"key_proxy,omitempty"`
+}
+
+// KeyProxy is what a guest needs to send model providers' requests to the host, which adds the API key
+// it keeps.
+type KeyProxy struct {
+	// CA is the certificate, in PEM, that an agent must trust to use the proxy.
+	CA string `json:"ca"`
+	// Hosts are the providers' names. An agent started with them pointed at the guest itself reaches the
+	// proxy, and nothing else in the guest does.
+	Hosts []string `json:"hosts"`
 }
 
 // Mount is one virtio-fs share: the tag the host announced, and where the guest should mount it.

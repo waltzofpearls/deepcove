@@ -277,8 +277,13 @@ func (fn roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { 
 // Serve reads one vsock connection as HTTP until the guest hangs up. Keep-alive means several requests
 // can share it, which is why this is a server and not one round trip.
 func (f *Forwarder) Serve(conn net.Conn) error {
+	return ServeConn(conn, f.handler())
+}
+
+// ServeConn reads one connection as HTTP until the other end hangs up, and answers with handler.
+func ServeConn(conn net.Conn, handler http.Handler) error {
 	srv := &http.Server{
-		Handler:           f.handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: an answer streams for minutes and a deadline would cut it off.
 	}

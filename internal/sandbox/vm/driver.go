@@ -18,6 +18,7 @@ import (
 
 	"github.com/waltzofpearls/deepcove/internal/guestcfg"
 	"github.com/waltzofpearls/deepcove/internal/guestexec"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
@@ -64,6 +65,8 @@ type Driver struct {
 
 	// sharedLogin keeps the user's own agent logins for the sessions that share them. Nil shares none.
 	sharedLogin *sharedlogin.Keeper
+	// keyProxy stands in for model providers, adding the API keys the host keeps. Nil has none.
+	keyProxy *keyproxy.Proxy
 
 	mu        sync.Mutex
 	sandboxes map[sandbox.ID]*sandboxState
@@ -115,6 +118,21 @@ func WithLLMProxy(current func() llmproxy.Proxy) Option {
 // WithAPIKeys gives the driver the user's API key for each session that uses it. Read per request.
 func WithAPIKeys(apiKeyFor func(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error)) Option {
 	return func(d *Driver) { d.apiKeyFor = apiKeyFor }
+}
+
+// hostPorts are the vsock ports the host serves a guest on. A backend that runs the VM in another process
+// only opens the ones listed here, so a service missing from the list is one that guest cannot reach.
+func (d *Driver) hostPorts() []uint32 {
+	ports := []uint32{llmproxy.HostVSockPort, guestcfg.Port, sharedlogin.Port}
+	if d.keyProxy != nil {
+		ports = append(ports, keyproxy.VSockPort)
+	}
+	return ports
+}
+
+// WithKeyProxy gives every VM the host's key proxy.
+func WithKeyProxy(proxy *keyproxy.Proxy) Option {
+	return func(d *Driver) { d.keyProxy = proxy }
 }
 
 // apiKeysOn answers for the sessions on one VM, so a request naming a session elsewhere gets no key.
@@ -276,7 +294,7 @@ func (d *Driver) Start(ctx context.Context, sandboxID sandbox.ID) error {
 		CPUCount:     cpuCount(state.spec.Resources),
 		MemoryBytes:  memory,
 		Shares:       shares,
-		HostPorts:    []uint32{llmproxy.HostVSockPort, guestcfg.Port, sharedlogin.Port},
+		HostPorts:    d.hostPorts(),
 		NetworkAllow: d.networkAllow,
 	})
 	if err != nil {
@@ -308,6 +326,13 @@ func (d *Driver) Start(ctx context.Context, sandboxID sandbox.ID) error {
 			return d.abandon(state, guest, err)
 		}
 	}
+	var guestKeyProxy *guestcfg.KeyProxy
+	if d.keyProxy != nil {
+		if err := guest.ServeKeyProxy(d.keyProxy); err != nil {
+			return d.abandon(state, guest, err)
+		}
+		guestKeyProxy = &guestcfg.KeyProxy{CA: d.keyProxy.CAPEM(), Hosts: keyproxy.Hosts()}
+	}
 	// The guest asks for these at boot, so they have to be listening before it gets that far.
 	if err := guest.ServeConfig(guestcfg.Config{
 		Entrypoint:        state.spec.Cmd,
@@ -319,6 +344,7 @@ func (d *Driver) Start(ctx context.Context, sandboxID sandbox.ID) error {
 		NetworkAllow:      d.networkAllow,
 		LLMRequestPort:    llmproxy.LLMRequestPort,
 		SharedLoginAgents: sharedLoginAgents,
+		KeyProxy:          guestKeyProxy,
 	}); err != nil {
 		return d.abandon(state, guest, err)
 	}

@@ -1,0 +1,280 @@
+package keyproxy
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
+)
+
+// seenRequest is what reached the provider.
+type seenRequest struct {
+	host, path, body                    string
+	authorization, apiKey, googleAPIKey string
+}
+
+// testProxy is a proxy whose providers are one test server, reached the way a VM reaches it: every
+// connection, whatever name it asks for, lands on the proxy.
+type testProxy struct {
+	proxy    *Proxy
+	seen     []seenRequest
+	provider *httptest.Server
+	addr     string
+}
+
+func newTestProxy(t *testing.T, keyFor KeyFor, respond http.HandlerFunc) *testProxy {
+	t.Helper()
+	tp := &testProxy{}
+	tp.provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		tp.seen = append(tp.seen, seenRequest{
+			r.Host, r.URL.Path, string(body),
+			r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("X-Goog-Api-Key"),
+		})
+		if respond != nil {
+			respond(w, r)
+		}
+	}))
+	t.Cleanup(tp.provider.Close)
+	proxy, err := New(t.TempDir(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	providerURL, _ := url.Parse(tp.provider.URL)
+	proxy.upstream = func(Provider) *url.URL {
+		return providerURL
+	}
+	tp.proxy = proxy
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	tp.addr = listener.Addr().String()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				_ = proxy.Serve(conn, keyFor)
+			}()
+		}
+	}()
+	return tp
+}
+
+// client is an agent in a VM: it trusts the proxy's certificate, and every name it calls leads to the
+// proxy.
+func (tp *testProxy) client(t *testing.T) *http.Client {
+	t.Helper()
+	trusted := x509.NewCertPool()
+	if !trusted.AppendCertsFromPEM([]byte(tp.proxy.CAPEM())) {
+		t.Fatal("the proxy's certificate is not PEM")
+	}
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: trusted, MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, tp.addr)
+		},
+	}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{Transport: transport, Timeout: 10 * time.Second}
+}
+
+func TestProxy_Serve(t *testing.T) {
+	keptFor := map[string]string{"s1": "kept-key"}
+	cases := []struct {
+		name    string
+		host    string
+		header  string
+		value   string
+		keyFor  KeyFor
+		noKeys  bool
+		want    seenRequest
+		wantNot bool
+		// wantStatus is the status the agent gets, 200 when empty.
+		wantStatus int
+		wantError  string
+	}{
+		{
+			name: "a stand-in in X-Api-Key becomes the key the host keeps",
+			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"),
+			want: seenRequest{host: "api.anthropic.com", path: "/v1/messages", body: "{}", apiKey: "kept-key"},
+		},
+		{
+			name: "a bearer stand-in becomes a bearer key",
+			host: "api.openai.com", header: "Authorization", value: "Bearer " + llmproxy.AuthToken("s1"),
+			want: seenRequest{host: "api.openai.com", path: "/v1/messages", body: "{}", authorization: "Bearer kept-key"},
+		},
+		{
+			name: "a stand-in with a provider's prefix in front is still the session's",
+			host: "api.openai.com", header: "Authorization", value: "Bearer sk-" + llmproxy.AuthToken("s1"),
+			want: seenRequest{host: "api.openai.com", path: "/v1/messages", body: "{}", authorization: "Bearer kept-key"},
+		},
+		{
+			name: "a Gemini style stand-in becomes a Gemini style key",
+			host: "generativelanguage.googleapis.com", header: "X-Goog-Api-Key", value: llmproxy.AuthToken("s1"),
+			want: seenRequest{host: "generativelanguage.googleapis.com", path: "/v1/messages", body: "{}", googleAPIKey: "kept-key"},
+		},
+		{
+			name: "an agent's own key goes on untouched",
+			host: "api.anthropic.com", header: "X-Api-Key", value: "the-agents-own-key",
+			want: seenRequest{host: "api.anthropic.com", path: "/v1/messages", body: "{}", apiKey: "the-agents-own-key"},
+		},
+		{
+			name: "a session the host keeps no key for is told so, and nothing reaches the provider",
+			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("another-session"),
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key for this session",
+		},
+		{
+			name: "a key that cannot be read is told to the agent",
+			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"),
+			keyFor: func(string, Provider) (string, error) {
+				return "", errors.New("session s1 does not run on this VM")
+			},
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "does not run on this VM",
+		},
+		{
+			name: "a proxy given no keys keeps none",
+			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"), noKeys: true,
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []string
+			keyFor := tc.keyFor
+			if keyFor == nil && !tc.noKeys {
+				keyFor = func(sessionID string, provider Provider) (string, error) {
+					asked = append(asked, sessionID+" "+provider.Host)
+					return keptFor[sessionID], nil
+				}
+			}
+			tp := newTestProxy(t, keyFor, nil)
+			req, _ := http.NewRequest(http.MethodPost, "https://"+tc.host+"/v1/messages", strings.NewReader("{}"))
+			req.Header.Set(tc.header, tc.value)
+			resp, err := tp.client(t).Do(req)
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			wantStatus := tc.wantStatus
+			if wantStatus == 0 {
+				wantStatus = http.StatusOK
+			}
+			if resp.StatusCode != wantStatus || !strings.Contains(string(body), tc.wantError) {
+				t.Errorf("the agent got %d %s; want %d with %q", resp.StatusCode, body, wantStatus, tc.wantError)
+			}
+			switch {
+			case tc.wantNot && len(tp.seen) != 0:
+				t.Errorf("the provider got %+v, want nothing", tp.seen)
+			case !tc.wantNot && (len(tp.seen) != 1 || tp.seen[0] != tc.want):
+				t.Errorf("the provider got %+v, want %+v", tp.seen, tc.want)
+			}
+			if tc.value == "the-agents-own-key" && len(asked) != 0 {
+				t.Errorf("a key was asked for %v, though the agent sent its own", asked)
+			}
+			if strings.HasSuffix(tc.value, llmproxy.AuthToken("s1")) && tc.keyFor == nil && !tc.noKeys &&
+				!slices.Equal(asked, []string{"s1 " + tc.host}) {
+				t.Errorf("a key was asked for %v, want session s1 and %s", asked, tc.host)
+			}
+		})
+	}
+}
+
+func TestProxy_Serve_RefusesANameThatIsNoProvider(t *testing.T) {
+	cases := []struct {
+		name string
+		host string
+	}{
+		{name: "another site", host: "example.com"},
+		{name: "the host's own local services", host: "localhost"},
+		{name: "a name that only looks like a provider", host: "api.anthropic.com.example.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tp := newTestProxy(t, nil, nil)
+			resp, err := tp.client(t).Get("https://" + tc.host + "/")
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatalf("the proxy answered for %s with %d, want the connection refused", tc.host, resp.StatusCode)
+			}
+			if len(tp.seen) != 0 {
+				t.Errorf("the provider got %+v, want nothing", tp.seen)
+			}
+		})
+	}
+}
+
+func TestProxy_Serve_StreamsTheResponse(t *testing.T) {
+	release := make(chan struct{})
+	tp := newTestProxy(t, nil, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("first\n"))
+		w.(http.Flusher).Flush()
+		<-release
+		_, _ = w.Write([]byte("second\n"))
+	})
+	defer close(release)
+	req, _ := http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", strings.NewReader("{}"))
+	req.Header.Set("X-Api-Key", "the-agents-own-key")
+	resp, err := tp.client(t).Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	// The provider has not finished, so this only arrives if nothing on the way holds it back.
+	first := make([]byte, len("first\n"))
+	if _, err := io.ReadFull(resp.Body, first); err != nil || string(first) != "first\n" {
+		t.Errorf("the first part = %q, %v; want it before the provider is done", first, err)
+	}
+}
+
+func TestStandInFrom(t *testing.T) {
+	cases := []struct {
+		name        string
+		header      string
+		value       string
+		wantSession string
+	}{
+		{name: "a bearer stand-in", header: "Authorization", value: "Bearer deepcove-s1", wantSession: "s1"},
+		{name: "a stand-in with a prefix", header: "Authorization", value: "Bearer sk-deepcove-s1", wantSession: "s1"},
+		{name: "a plain stand-in", header: "X-Api-Key", value: "deepcove-s1", wantSession: "s1"},
+		{name: "a real key", header: "X-Api-Key", value: "sk-ant-api03-secret"},
+		{name: "a stand-in that names no session", header: "X-Api-Key", value: "deepcove-"},
+		{name: "a header that carries no key", header: "X-Request-Id", value: "deepcove-s1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sessionID, header := standInFrom(http.Header{tc.header: {tc.value}})
+			wantHeader := ""
+			if tc.wantSession != "" {
+				wantHeader = tc.header
+			}
+			if sessionID != tc.wantSession || header != wantHeader {
+				t.Errorf("standInFrom = %q in %q, want %q in %q", sessionID, header, tc.wantSession, wantHeader)
+			}
+		})
+	}
+}
+
+func TestHosts(t *testing.T) {
+	want := []string{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com"}
+	if got := Hosts(); !slices.Equal(got, want) {
+		t.Errorf("Hosts = %v, want %v", got, want)
+	}
+}

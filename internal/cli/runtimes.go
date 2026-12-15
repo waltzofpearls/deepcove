@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/waltzofpearls/deepcove/internal/config"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 	"github.com/waltzofpearls/deepcove/internal/sandbox/vm"
 	"github.com/waltzofpearls/deepcove/internal/service"
@@ -148,7 +149,13 @@ type runtimeDeps struct {
 // vmDriver builds the driver every VM runtime uses. Only the hypervisor differs between platforms;
 // everything above it is this.
 func (deps runtimeDeps) vmDriver(name string, backend vm.Backend, kernel, guestInit vmAsset) (*vm.Driver, error) {
+	// Without it VMs still run, and their agents log in as before.
+	keyProxy, err := keyproxy.New(filepath.Join(deps.cfg.DataDir, "key-proxy"), deps.logger)
+	if err != nil {
+		deps.logger.Warn("no key proxy, so no VM can use API keys kept on this node", "err", err)
+	}
 	return vm.NewDriver(backend, kernel.path, guestInit.path, deps.cfg.DataDir,
+		vm.WithKeyProxy(keyProxy),
 		vm.WithLogger(deps.logger),
 		vm.WithShareRoots(deps.shareRoots),
 		vm.WithNetworkAllow(deps.cfg.AllowSandboxHosts...),

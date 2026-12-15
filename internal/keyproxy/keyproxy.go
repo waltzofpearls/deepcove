@@ -1,0 +1,228 @@
+// Package keyproxy keeps model providers' API keys on the host. A session in a VM holds a stand-in for
+// each key and calls the provider at its real address. Inside the VM that address leads here, where the
+// stand-in is swapped for the real key on the way out, so no key ever enters a VM.
+package keyproxy
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
+)
+
+const (
+	// VSockPort is the vsock port the host serves the proxy on.
+	VSockPort uint32 = 1029
+	// GuestPort is the port inside a VM that leads to the proxy. A provider's HTTPS port, since a
+	// provider's name is what is pointed at it.
+	GuestPort = 443
+	// GuestCAPath is where a VM keeps the certificate an agent must trust to use the proxy.
+	GuestCAPath = "/etc/deepcove/key-proxy-ca.pem"
+	// GuestHostsPath is a copy of the VM's hosts file in which the providers' names lead to GuestPort.
+	// An agent is started with it in place of the VM's own, so nothing else in the VM is sent here.
+	GuestHostsPath = "/etc/deepcove/hosts"
+)
+
+// handshakeTimeLimit bounds how long a VM may take to say which provider it wants.
+const handshakeTimeLimit = 10 * time.Second
+
+// Provider is a model provider the proxy stands in for.
+type Provider struct {
+	// Name is what the user knows the provider by.
+	Name string
+	// Host is where the provider's API lives. Requests are only ever sent on to this host.
+	Host string
+}
+
+// providers are the providers the proxy stands in for. A session never chooses where the host sends a
+// key, so the hosts are fixed here.
+var providers = []Provider{
+	{Name: "Anthropic", Host: "api.anthropic.com"},
+	{Name: "OpenAI API", Host: "api.openai.com"},
+	{Name: "Gemini", Host: "generativelanguage.googleapis.com"},
+}
+
+// Hosts are the names a VM must send to the proxy.
+func Hosts() []string {
+	hosts := make([]string, 0, len(providers))
+	for _, provider := range providers {
+		hosts = append(hosts, provider.Host)
+	}
+	return hosts
+}
+
+func providerOf(host string) (Provider, bool) {
+	for _, provider := range providers {
+		if provider.Host == host {
+			return provider, true
+		}
+	}
+	return Provider{}, false
+}
+
+// KeyFor returns the key the host keeps for a session and a provider, empty when it keeps none.
+type KeyFor func(sessionID string, provider Provider) (string, error)
+
+// keyHeaders are the headers an agent sends its key in. Most send a bearer token, an Anthropic style
+// client sends X-Api-Key, and a Gemini style one X-Goog-Api-Key.
+var keyHeaders = []string{"Authorization", "X-Api-Key", "X-Goog-Api-Key"}
+
+// standInFrom finds the stand-in a session sent in place of a key: the session's own token, which some
+// providers' clients only take with a prefix of the provider's. It returns the session and the header.
+func standInFrom(headers http.Header) (sessionID, header string) {
+	for _, header := range keyHeaders {
+		value := strings.TrimPrefix(headers.Get(header), "Bearer ")
+		if _, sessionID, found := strings.Cut(value, llmproxy.AuthTokenPrefix); found && sessionID != "" {
+			return sessionID, header
+		}
+	}
+	return "", ""
+}
+
+// Proxy answers VMs in the place of the providers.
+type Proxy struct {
+	ca        *authority
+	logger    *slog.Logger
+	transport http.RoundTripper
+	// upstream is where a provider's requests go. Always the provider's own host, but for a test.
+	upstream func(Provider) *url.URL
+}
+
+// New builds the proxy, with its certificate authority kept in dir.
+func New(dir string, logger *slog.Logger) (*Proxy, error) {
+	ca, err := loadOrCreateAuthority(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Proxy{
+		ca:        ca,
+		logger:    logger,
+		transport: http.DefaultTransport.(*http.Transport).Clone(),
+		upstream: func(provider Provider) *url.URL {
+			return &url.URL{Scheme: "https", Host: provider.Host}
+		},
+	}, nil
+}
+
+// CAPEM is the certificate a VM must trust to talk to the proxy.
+func (p *Proxy) CAPEM() string { return string(p.ca.pem) }
+
+// Serve answers one connection from a VM. The VM names the provider it wants in the TLS handshake, and
+// any name that is not a provider's is refused, so the proxy is no way out to anywhere else. keyFor
+// answers for the sessions on that VM. Nil keeps no keys.
+func (p *Proxy) Serve(conn net.Conn, keyFor KeyFor) error {
+	secure := tls.Server(conn, &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		// HTTP/1.1 towards the VM keeps this to one request at a time on a connection. The provider is
+		// still spoken to in whatever it offers.
+		NextProtos: []string{"http/1.1"},
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if _, ok := providerOf(hello.ServerName); !ok {
+				return nil, fmt.Errorf("keyproxy: %q is not a provider", hello.ServerName)
+			}
+			return p.ca.certificateFor(hello.ServerName)
+		},
+	})
+	_ = secure.SetDeadline(time.Now().Add(handshakeTimeLimit))
+	if err := secure.Handshake(); err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("keyproxy: refused a connection: %w", err)
+	}
+	_ = secure.SetDeadline(time.Time{})
+	provider, _ := providerOf(secure.ConnectionState().ServerName)
+	return llmproxy.ServeConn(secure, p.handler(provider, keyFor))
+}
+
+// handler sends one provider's requests on, with the key the host keeps in place of a stand-in.
+func (p *Proxy) handler(provider Provider, keyFor KeyFor) http.Handler {
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(p.upstream(provider))
+			r.Out.Host = provider.Host
+			kept, ok := r.In.Context().Value(swapKey{}).(swap)
+			if !ok {
+				// The agent sent a key of its own, so the request goes on as it is.
+				return
+			}
+			for _, header := range keyHeaders {
+				r.Out.Header.Del(header)
+			}
+			if kept.header == "Authorization" {
+				r.Out.Header.Set(kept.header, "Bearer "+kept.key)
+			} else {
+				r.Out.Header.Set(kept.header, kept.key)
+			}
+		},
+		Transport:     p.transport,
+		FlushInterval: -1, // responses stream, so never buffer
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			p.logger.Warn("key proxy request failed", "provider", provider.Name, "err", err)
+			writeError(w, http.StatusBadGateway, fmt.Errorf("deepcove could not reach %s: %w", provider.Name, err))
+		},
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sessionID, header := standInFrom(r.Header)
+		ctx := r.Context()
+		keyIs := "the agent's own"
+		if sessionID != "" {
+			key, err := keyOf(keyFor, sessionID, provider)
+			if err != nil {
+				p.logger.Warn("key proxy request refused", "session", sessionID, "provider", provider.Name, "err", err)
+				// Not a 5xx: a client would retry it, and no retry finds a key.
+				writeError(w, http.StatusUnauthorized, err)
+				return
+			}
+			ctx = contextWithSwap(ctx, swap{header: header, key: key})
+			keyIs = "kept by the host"
+		}
+		p.logger.Info("key proxy request", "session", sessionID, "provider", provider.Name, "method", r.Method, "path", r.URL.Path, "key", keyIs)
+		// Without this, Go closes the request when the response starts, which can cut both short.
+		_ = http.NewResponseController(w).EnableFullDuplex()
+		proxy.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// keyOf is the key for a session that sent a stand-in, which must find one.
+func keyOf(keyFor KeyFor, sessionID string, provider Provider) (string, error) {
+	key := ""
+	if keyFor != nil {
+		var err error
+		if key, err = keyFor(sessionID, provider); err != nil {
+			return "", err
+		}
+	}
+	if key == "" {
+		return "", fmt.Errorf("deepcove keeps no %s key for this session", provider.Name)
+	}
+	return key, nil
+}
+
+// swap is the key to put on a request, and the header the stand-in came in.
+type swap struct {
+	header string
+	key    string
+}
+
+type swapKey struct{}
+
+func contextWithSwap(ctx context.Context, to swap) context.Context {
+	return context.WithValue(ctx, swapKey{}, to)
+}
+
+// writeError answers in the shape an agent expects, so the reason lands in its own error line.
+func writeError(w http.ResponseWriter, status int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]string{"type": "deepcove_key_proxy_error", "message": err.Error()},
+	})
+}

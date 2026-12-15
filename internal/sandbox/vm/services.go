@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/waltzofpearls/deepcove/internal/guestcfg"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
@@ -43,6 +44,16 @@ func (g *Guest) ServeLLMForward(proxy func() llmproxy.Proxy, apiKeyFor func(sess
 		// error the agent sees.
 		if err := forwarder.Serve(conn); err != nil && !errors.Is(err, net.ErrClosed) {
 			g.logger.Warn("llm proxy forwarding stopped", "err", err)
+		}
+	})
+}
+
+// ServeKeyProxy answers this VM's requests to model providers, adding the API key the host keeps.
+func (g *Guest) ServeKeyProxy(proxy *keyproxy.Proxy) error {
+	return g.serve("key proxy", keyproxy.VSockPort, func(conn net.Conn) {
+		// A refused name is the guest asking for a host that is no provider, which is worth a line.
+		if err := proxy.Serve(conn, nil); err != nil && !errors.Is(err, net.ErrClosed) {
+			g.logger.Warn("key proxy connection ended", "err", err)
 		}
 	})
 }
