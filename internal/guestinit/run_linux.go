@@ -14,6 +14,7 @@ import (
 	"github.com/waltzofpearls/deepcove/internal/guestcfg"
 	"github.com/waltzofpearls/deepcove/internal/guestctl"
 	"github.com/waltzofpearls/deepcove/internal/guestexec"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
 	"github.com/waltzofpearls/deepcove/internal/netguard"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 )
@@ -158,6 +159,13 @@ func bringUp(children *processTable) error {
 			logf("WARNING: the session has no LLM endpoint: %v", err)
 		} else {
 			logf("LLM requests on port %d go to the host", hostCfg.LLMRequestPort)
+		}
+	}
+	if hostCfg.KeyProxy != nil {
+		if err := reachKeyProxy(*hostCfg.KeyProxy); err != nil {
+			logf("WARNING: agents cannot use the API keys the host keeps: %v", err)
+		} else {
+			logf("model providers' requests on port %d go to the host for an agent started with %s", keyproxy.GuestPort, keyproxy.GuestHostsPath)
 		}
 	}
 	mountShares(hostCfg.Mounts)

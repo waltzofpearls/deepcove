@@ -1,13 +1,21 @@
 package vm
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/waltzofpearls/deepcove/internal/guestcfg"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 )
 
 func TestGuestPing(t *testing.T) {
@@ -174,4 +182,62 @@ func TestKeepWhileReleasing(t *testing.T) {
 		_ = g.ForceStop()
 	}()
 	wg.Wait()
+}
+
+func TestGuest_ServeKeyProxy(t *testing.T) {
+	proxy, err := keyproxy.New(t.TempDir(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("keyproxy.New: %v", err)
+	}
+	m := newFakeMachine()
+	g := NewGuest(m, nil)
+	if err := g.ServeKeyProxy(proxy); err != nil {
+		t.Fatalf("ServeKeyProxy: %v", err)
+	}
+	trusted := x509.NewCertPool()
+	trusted.AppendCertsFromPEM([]byte(proxy.CAPEM()))
+	cases := []struct {
+		name string
+		host string
+		// wantAnswer is what the proxy says to a session's stand-in, empty when the name is refused.
+		wantAnswer string
+	}{
+		{name: "a provider's name is answered, and this VM has no key kept yet", host: "api.anthropic.com", wantAnswer: "deepcove keeps no Anthropic key"},
+		{name: "any other name is refused", host: "example.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, err := m.dialHost(keyproxy.VSockPort)
+			if err != nil {
+				t.Fatalf("dial the key proxy: %v", err)
+			}
+			defer func() { _ = conn.Close() }()
+			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+			secure := tls.Client(conn, &tls.Config{RootCAs: trusted, ServerName: tc.host, MinVersion: tls.VersionTLS12})
+			err = secure.Handshake()
+			if tc.wantAnswer == "" {
+				if err == nil {
+					t.Errorf("the proxy answered for %s, want it refused", tc.host)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("handshake: %v", err)
+			}
+			req, _ := http.NewRequest(http.MethodPost, "https://"+tc.host+"/v1/messages", nil)
+			req.Header.Set("X-Api-Key", llmproxy.AuthToken("s1"))
+			if err := req.Write(secure); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+			resp, err := http.ReadResponse(bufio.NewReader(secure), req)
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), tc.wantAnswer) {
+				t.Errorf("got %d %s, want 401 with %q", resp.StatusCode, body, tc.wantAnswer)
+			}
+		})
+	}
 }

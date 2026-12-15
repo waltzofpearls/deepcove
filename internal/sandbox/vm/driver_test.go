@@ -8,12 +8,17 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/waltzofpearls/deepcove/internal/guestcfg"
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
+	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 )
 
 // newTestDriver builds a Driver whose image store is fed a synthetic image, so Create can be exercised
@@ -688,5 +693,28 @@ func TestConsoleSweepFollowsTheHandlePrefix(t *testing.T) {
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("%s survived the sweep: %v", path, err)
+	}
+}
+
+func TestDriver_hostPorts(t *testing.T) {
+	proxy, err := keyproxy.New(t.TempDir(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("keyproxy.New: %v", err)
+	}
+	always := []uint32{llmproxy.HostVSockPort, guestcfg.Port, sharedlogin.Port}
+	cases := []struct {
+		name   string
+		driver *Driver
+		want   []uint32
+	}{
+		{name: "a driver with no key proxy opens no port for it", driver: &Driver{}, want: always},
+		{name: "a driver with a key proxy opens its port too", driver: &Driver{keyProxy: proxy}, want: append(slices.Clone(always), keyproxy.VSockPort)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.driver.hostPorts(); !slices.Equal(got, tc.want) {
+				t.Errorf("hostPorts = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
