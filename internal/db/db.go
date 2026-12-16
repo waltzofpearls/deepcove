@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	_ "github.com/marcboeker/go-duckdb/v2"
 )
@@ -21,13 +22,18 @@ const dbFilename = "deepcove.duckdb"
 // Open returns a *sql.DB backed by a DuckDB file under dataDir. The
 // directory is created if missing. The caller owns the returned handle
 // and must Close it.
+//
+// The database holds API keys and logins, so the folder and the file are closed to everyone but their
+// owner, including ones an earlier version left open. Closing the folder also covers the files DuckDB
+// writes beside the database. It is best effort: OpenToOthers says when it did not take.
 func Open(dataDir string) (*sql.DB, error) {
 	if dataDir == "" {
 		return nil, fmt.Errorf("repository: empty data dir")
 	}
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("repository: mkdir %s: %w", dataDir, err)
 	}
+	_ = closeToOthers(dataDir)
 
 	path := filepath.Join(dataDir, dbFilename)
 	db, err := sql.Open("duckdb", path)
@@ -43,5 +49,31 @@ func Open(dataDir string) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("repository: ping %s: %w", path, err)
 	}
+	_ = closeToOthers(path)
 	return db, nil
+}
+
+func closeToOthers(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm()&0o077 == 0 {
+		return nil
+	}
+	return os.Chmod(path, info.Mode().Perm()&^0o077)
+}
+
+// OpenToOthers names the data folder or the database when anyone but the owner can still reach it, and
+// is empty when neither can be. Windows keeps no such permissions, so it is always empty there.
+func OpenToOthers(dataDir string) string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	for _, path := range []string{dataDir, filepath.Join(dataDir, dbFilename)} {
+		if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 {
+			return path
+		}
+	}
+	return ""
 }
