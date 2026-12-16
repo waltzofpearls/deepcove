@@ -81,7 +81,7 @@ func SetEnvFileValues(dataDir string, entries []string) error {
 		}
 		lines = setEnvLine(lines, key, value)
 	}
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), envFileMode); err != nil {

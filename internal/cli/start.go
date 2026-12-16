@@ -76,6 +76,10 @@ func cmdStart(ctx context.Context, args []string) error {
 	if err := db.Migrate(sqlDB); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	if path := db.OpenToOthers(cfg.DataDir); path != "" {
+		logger.Warn("other users on this machine can read your API keys and logins",
+			"path", path, "fix", fmt.Sprintf("chmod go-rwx '%s'", path))
+	}
 	if open, err := config.EnvFileOpenToOthers(cfg.DataDir); err == nil && open {
 		logger.Warn("other users on this machine can read your stored settings",
 			"path", config.EnvFilePath(cfg.DataDir),
