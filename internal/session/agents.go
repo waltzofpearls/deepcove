@@ -72,11 +72,9 @@ type AgentSpec struct {
 	LoginHint string `json:"login_hint"`
 	// SharedLoginLabel and SharedLoginDetail name the shared login in the picker, for an agent whose
 	// shared login is not one account.
-	SharedLoginLabel  string `json:"shared_login_label,omitempty"`
-	SharedLoginDetail string `json:"shared_login_detail,omitempty"`
-	// APIKeyExample is what the vendor's API keys start with, for the key field in Settings.
-	APIKeyExample string        `json:"api_key_example"`
-	Sandboxed     SandboxedSpec `json:"sandboxed"`
+	SharedLoginLabel  string        `json:"shared_login_label,omitempty"`
+	SharedLoginDetail string        `json:"shared_login_detail,omitempty"`
+	Sandboxed         SandboxedSpec `json:"sandboxed"`
 	// Sandboxless stays on the node. It is a command to run on the machine, and the create form has
 	// nothing to show from it: it says "not installed yet" from the preflight instead.
 	Sandboxless SandboxlessSpec `json:"-"`
@@ -158,7 +156,6 @@ var agents = map[string]AgentSpec{
 		DisplayName:      "Claude Code",
 		LoginModes:       []LoginMode{LoginInSession, LoginShared, LoginWithAPIKey, LoginWithLLMProxy},
 		LoginHint:        "Run /login in this session.",
-		APIKeyExample:    "sk-ant-…",
 		AgentStateSource: AgentStateFromClaudeSessionFile,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -183,7 +180,7 @@ var agents = map[string]AgentSpec{
 			LaunchCmd: agentStateFolder + claudeStateHooks + claudeSandboxlessLaunch,
 		},
 		API: AgentAPI{
-			Provider:   llmproxy.Provider{URL: "https://api.anthropic.com", KeyHeader: "X-Api-Key"},
+			Provider:   llmproxy.Anthropic,
 			BaseURLEnv: "ANTHROPIC_BASE_URL",
 			TokenEnv:   "ANTHROPIC_AUTH_TOKEN",
 			ClearEnv:   []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"},
@@ -195,7 +192,6 @@ var agents = map[string]AgentSpec{
 		LoginModes:  []LoginMode{LoginInSession, LoginShared, LoginWithAPIKey, LoginWithLLMProxy},
 		// The browser login cannot reach back into a VM, so the device code is the one that works.
 		LoginHint:        "Sign in with a device code in this session.",
-		APIKeyExample:    "sk-proj-…",
 		AgentStateSource: AgentStateFromEscapeSequence,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -214,7 +210,7 @@ var agents = map[string]AgentSpec{
 			LaunchCmd: agentStateFolder + codexConversation + codexSandboxlessLaunch,
 		},
 		API: AgentAPI{
-			Provider: llmproxy.Provider{URL: "https://api.openai.com", KeyHeader: "Authorization"},
+			Provider: llmproxy.OpenAI,
 			// Codex has no variables for these, so its launch script turns them into a model provider.
 			BaseURLEnv: "DEEPCOVE_LLM_BASE_URL",
 			TokenEnv:   "DEEPCOVE_LLM_TOKEN",

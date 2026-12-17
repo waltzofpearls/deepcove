@@ -115,6 +115,7 @@ type Service struct {
 	tailnetClient    func() *http.Client
 	sharedLogins     *sharedlogin.Keeper
 	sharedLoginStore *SharedLoginStore
+	apiKeys          *APIKeyStore
 	// creatingLoginModes answers the guest's login check while a new session's row is not saved yet.
 	creatingLoginModes sync.Map
 	agentLocks         keyedLock

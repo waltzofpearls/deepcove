@@ -24,8 +24,10 @@ func (s *Service) SetSharedLogins(keeper *sharedlogin.Keeper, store *SharedLogin
 type sharedLoginView struct {
 	sharedlogin.Status
 	DefaultLoginMode LoginMode `json:"default_login_mode"`
-	HasAPIKey        bool      `json:"has_api_key"`
-	APIKeyEnding     string    `json:"api_key_ending"`
+	// APIKeyProvider names the provider whose key the agent logs in with, empty when it uses none.
+	APIKeyProvider string `json:"api_key_provider"`
+	HasAPIKey      bool   `json:"has_api_key"`
+	APIKeyEnding   string `json:"api_key_ending"`
 }
 
 func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
@@ -45,13 +47,13 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 	if err != nil {
 		return sharedLoginView{}, err
 	}
-	key, err := s.sharedLoginStore.APIKey(agent)
-	if err != nil {
-		return sharedLoginView{}, err
-	}
-	view := sharedLoginView{Status: status, DefaultLoginMode: mode, HasAPIKey: key != ""}
-	if len(key) > 4 {
-		view.APIKeyEnding = key[len(key)-4:]
+	view := sharedLoginView{Status: status, DefaultLoginMode: mode}
+	if s.apiKeys != nil && slices.Contains(spec.LoginModes, LoginWithAPIKey) {
+		key, err := s.apiKeys.apiKey(spec.API.Provider.ID)
+		if err != nil {
+			return sharedLoginView{}, err
+		}
+		view.APIKeyProvider, view.HasAPIKey, view.APIKeyEnding = spec.API.Provider.Name, key != "", apiKeyEnding(key)
 	}
 	return view, nil
 }
@@ -105,8 +107,16 @@ func (s *Service) handleGetSharedLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// handleSaveLoginSettings serves PUT /api/shared-logins/{agent} with "default_login_mode" and "api_key".
-// An empty api_key removes the saved one.
+func (s *Service) saveAPIKeyFromAnEarlierPage(providerID, key string) error {
+	if key == "" {
+		return s.apiKeys.removeAPIKey(providerID)
+	}
+	return s.apiKeys.setAPIKey(providerID, key)
+}
+
+// handleSaveLoginSettings serves PUT /api/shared-logins/{agent} with "default_login_mode". It still takes
+// "api_key", which a page served by a node on an earlier version sends: the key goes to the agent's
+// provider, and an empty one removes it.
 func (s *Service) handleSaveLoginSettings(w http.ResponseWriter, r *http.Request) {
 	if s.sharedLogins == nil {
 		writeErrorCode(w, http.StatusNotFound, codeNotFound, "this node shares no logins")
@@ -130,8 +140,8 @@ func (s *Service) handleSaveLoginSettings(w http.ResponseWriter, r *http.Request
 		writeErrorCode(w, http.StatusBadRequest, codeInvalidInput, fmt.Sprintf("%s cannot log in with %q", agentName, *req.DefaultLoginMode))
 		return
 	}
-	if req.APIKey != nil {
-		if err := s.sharedLoginStore.SetAPIKey(agentName, strings.TrimSpace(*req.APIKey)); err != nil {
+	if req.APIKey != nil && s.apiKeys != nil && slices.Contains(agent.LoginModes, LoginWithAPIKey) {
+		if err := s.saveAPIKeyFromAnEarlierPage(agent.API.Provider.ID, strings.TrimSpace(*req.APIKey)); err != nil {
 			writeErrorCode(w, http.StatusInternalServerError, codeInternal, err.Error())
 			return
 		}

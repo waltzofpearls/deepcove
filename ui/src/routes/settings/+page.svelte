@@ -5,6 +5,7 @@
   import { api } from '$lib/api/client';
   import TailnetConnect from '$lib/components/TailnetConnect.svelte';
   import AgentLoginCard from '$lib/components/AgentLoginCard.svelte';
+  import ApiKeysCard from '$lib/components/ApiKeysCard.svelte';
   import LLMProxyRow from '$lib/components/LLMProxyRow.svelte';
   import { discoveryRequired } from '$lib/api/transport';
   import { discovery } from '$lib/stores/discovery.svelte';
@@ -24,7 +25,7 @@
     TooltipTrigger,
   } from '$lib/components/ui/tooltip';
 
-  // One login card for each agent whose login deepcove can share or whose API key it can keep.
+  // One login card for each agent whose login deepcove can share or that can log in with an API key.
   let loginAgents = $state<Agent[]>([]);
   $effect(() => {
     api
@@ -33,7 +34,7 @@
       .catch(() => {});
   });
 
-  // Logins live on each node, so the login cards list every node. Web node mode finds them itself.
+  // Logins and API keys live on each node, so their cards list every node. Web node mode finds them itself.
   let fetchedNodes = $state<NodeInfo[]>([]);
   const nodes = $derived(discoveryRequired() ? discovery.nodes : fetchedNodes);
   $effect(() => {
@@ -252,6 +253,8 @@
         </a>
       </div>
     </section>
+
+    <ApiKeysCard {nodes} />
 
     {#each loginAgents as agent (agent.name)}
       <AgentLoginCard {agent} {nodes} />

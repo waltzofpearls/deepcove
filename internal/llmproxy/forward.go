@@ -55,12 +55,32 @@ func LLMEndpoint() string { return fmt.Sprintf("http://127.0.0.1:%d", LLMRequest
 // LocalPath is where an agent with no sandbox sends its LLM requests, on deepcove's own local address.
 const LocalPath = "/llm"
 
-// Provider is an agent vendor's API, where a session that logs in with the user's API key is sent.
+// Provider is a model provider the user can keep an API key for, and where a session that logs in with
+// that key is sent.
 type Provider struct {
-	URL string
+	// ID names the provider in the API and in the key store, so it never changes.
+	ID string
+	// Name is what the user knows the provider by.
+	Name string
+	URL  string
 	// KeyHeader is the header the key goes in. Authorization means a bearer token.
 	KeyHeader string
+	// KeyExample is what the provider's API keys start with.
+	KeyExample string
 }
+
+// Anthropic and OpenAI are the providers the user can keep an API key for.
+var (
+	Anthropic = Provider{
+		ID: "anthropic", Name: "Anthropic", URL: "https://api.anthropic.com", KeyHeader: "X-Api-Key", KeyExample: "sk-ant-…",
+	}
+	OpenAI = Provider{
+		ID: "openai", Name: "OpenAI API", URL: "https://api.openai.com", KeyHeader: "Authorization", KeyExample: "sk-proj-…",
+	}
+)
+
+// Providers are every provider the user can keep an API key for, in the order they are shown.
+func Providers() []Provider { return []Provider{Anthropic, OpenAI} }
 
 // APIKey is the user's key for one session, and the provider it belongs to.
 type APIKey struct {

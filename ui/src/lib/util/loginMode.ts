@@ -20,7 +20,7 @@ export type LoginPlace = 'session_vm' | 'workspace_vm' | 'no_sandbox';
 export function loginChoices(
   agent: Pick<Agent, 'login_modes' | 'login_hint' | 'shared_login_label' | 'shared_login_detail'>,
   place: LoginPlace,
-  setup: { proxyUrl: string; hasApiKey: boolean; apiKeyEnding: string },
+  setup: { proxyUrl: string; apiKeyProvider?: string; hasApiKey: boolean; apiKeyEnding: string },
 ): LoginChoice[] {
   const choices: LoginChoice[] = [];
   const allows = (mode: LoginMode) => agent.login_modes.includes(mode);
@@ -63,10 +63,10 @@ export function loginChoices(
     choices.push({
       mode: 'api_key',
       label: 'My API key',
-      detail: setup.apiKeyEnding
-        ? `Billed to your API account. Key ending ${setup.apiKeyEnding}.`
-        : 'Billed to your API account.',
-      unavailable: setup.hasApiKey ? undefined : 'Add a key in Settings first.',
+      detail: setup.hasApiKey ? `${savedApiKey(setup)} Change it in Settings, API keys.` : '',
+      unavailable: setup.hasApiKey
+        ? undefined
+        : `No ${setup.apiKeyProvider ?? 'API'} key on this node yet. Add one in Settings, API keys.`,
     });
   }
   if (allows('llm_proxy') && setup.proxyUrl) {
@@ -78,6 +78,12 @@ export function loginChoices(
     });
   }
   return choices;
+}
+
+// savedApiKey names the key a node holds for the agent's provider.
+export function savedApiKey(setup: { apiKeyProvider?: string; apiKeyEnding: string }): string {
+  const key = `The ${setup.apiKeyProvider ?? 'API'} key on this node`;
+  return setup.apiKeyEnding ? `${key}, ending ${setup.apiKeyEnding}.` : `${key}.`;
 }
 
 // changesAgentEnv mirrors the Go rule: moving to or from a mode the host routes restarts the agent.
@@ -92,8 +98,8 @@ export function loginFallsBack(mode: LoginMode, choices: LoginChoice[]): boolean
   return mode !== 'in_session' && (!choice || !!choice.unavailable);
 }
 
-// hasLoginSettings says whether an agent gets a login section in Settings: it has a login to share or an
-// API key to save. Pi has neither.
+// hasLoginSettings says whether an agent gets a login section in Settings: it has a login to share or it
+// can log in with an API key.
 export function hasLoginSettings(agent: Pick<Agent, 'login_modes'>): boolean {
   return agent.login_modes.includes('shared') || agent.login_modes.includes('api_key');
 }

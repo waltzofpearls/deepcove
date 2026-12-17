@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -10,6 +12,8 @@ import (
 	"testing/fstest"
 
 	_ "github.com/marcboeker/go-duckdb/v2"
+
+	"github.com/waltzofpearls/deepcove"
 )
 
 // fakeMigrations builds an in-memory migration filesystem rooted at
@@ -20,6 +24,86 @@ func fakeMigrations(files map[string]string) fstest.MapFS {
 		out[filepath.Join("db", "migrations", name)] = &fstest.MapFile{Data: []byte(body)}
 	}
 	return out
+}
+
+func TestMigrate_MovesAPIKeysFromAgentsToProviders(t *testing.T) {
+	const moveKeys = "0003_api_keys_by_provider.sql"
+	cases := []struct {
+		name string
+		// before are the API key rows a node holds when it upgrades.
+		before map[string]string
+		want   map[string]string
+	}{
+		{
+			name:   "keys saved for the agents move to their providers",
+			before: map[string]string{"api-key/claude": `"sk-ant-1"`, "api-key/codex": `"sk-proj-2"`},
+			want:   map[string]string{"api-key/anthropic": `"sk-ant-1"`, "api-key/openai": `"sk-proj-2"`},
+		},
+		{
+			name:   "one key only",
+			before: map[string]string{"api-key/codex": `"sk-proj-2"`},
+			want:   map[string]string{"api-key/openai": `"sk-proj-2"`},
+		},
+		{
+			name:   "a key already kept for the provider wins",
+			before: map[string]string{"api-key/claude": `"sk-old"`, "api-key/anthropic": `"sk-new"`},
+			want:   map[string]string{"api-key/anthropic": `"sk-new"`},
+		},
+		{name: "no keys", want: map[string]string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			database, err := sql.Open("duckdb", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = database.Close() }()
+			// The node as an earlier version left it: every migration but this one.
+			earlier := fstest.MapFS{}
+			names, err := listMigrations(deepcove.Migrations(), migrationsDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range names {
+				if name >= moveKeys {
+					continue
+				}
+				body, err := fs.ReadFile(deepcove.Migrations(), migrationsDir+"/"+name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				earlier[migrationsDir+"/"+name] = &fstest.MapFile{Data: body}
+			}
+			if err := migrate(database, earlier, migrationsDir); err != nil {
+				t.Fatalf("the earlier migrations: %v", err)
+			}
+			for key, value := range tc.before {
+				if _, err := database.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)`, key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := Migrate(database); err != nil {
+				t.Fatalf("Migrate: %v", err)
+			}
+			rows, err := database.Query(`SELECT key, value FROM settings WHERE key LIKE 'api-key/%'`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = rows.Close() }()
+			got := map[string]string{}
+			for rows.Next() {
+				var key, value string
+				if err := rows.Scan(&key, &value); err != nil {
+					t.Fatal(err)
+				}
+				got[key] = value
+			}
+			if !maps.Equal(got, tc.want) {
+				t.Errorf("API key rows = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestMigrate exercises every path through the migrator: fresh

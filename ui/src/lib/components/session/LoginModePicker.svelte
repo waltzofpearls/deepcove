@@ -57,7 +57,7 @@
       </label>
     {/each}
   </div>
-  {#if picked}
+  {#if picked?.detail}
     <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{picked.detail}</p>
   {/if}
 </fieldset>

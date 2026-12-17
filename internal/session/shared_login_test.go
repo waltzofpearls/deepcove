@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 )
 
@@ -55,7 +56,7 @@ func TestSharedLoginEndpoints(t *testing.T) {
 		{name: "switch with nothing waiting", method: http.MethodPost, path: "/api/shared-logins/claude/switch", wantStatus: http.StatusConflict, wantShared: "a"},
 		{name: "change the default", method: http.MethodPut, path: "/api/shared-logins/claude", body: `{"default_login_mode":"in_session"}`, wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginInSession},
 		{name: "a default the agent does not know", method: http.MethodPut, path: "/api/shared-logins/claude", body: `{"default_login_mode":"magic"}`, wantStatus: http.StatusBadRequest, wantShared: "a"},
-		{name: "save an API key, only its ending comes back", method: http.MethodPut, path: "/api/shared-logins/claude", body: `{"api_key":" sk-ant-secret-wxyz "}`, wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared, wantHasKey: true, wantKeyEnding: "wxyz"},
+		{name: "an earlier page saves an API key, only its ending comes back", method: http.MethodPut, path: "/api/shared-logins/claude", body: `{"api_key":" sk-ant-secret-wxyz "}`, wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared, wantHasKey: true, wantKeyEnding: "wxyz"},
 		{name: "a key too short to show an ending is still saved", method: http.MethodPut, path: "/api/shared-logins/claude", body: `{"api_key":"abcd"}`, wantStatus: http.StatusOK, wantShared: "a", wantDefault: LoginShared, wantHasKey: true},
 		{name: "settings of an agent that cannot share", method: http.MethodPut, path: "/api/shared-logins/codex", body: `{"default_login_mode":"in_session"}`, wantStatus: http.StatusNotFound, wantShared: "a"},
 	}
@@ -71,6 +72,7 @@ func TestSharedLoginEndpoints(t *testing.T) {
 					"pi/openai-codex": staticProvider{},
 				}), store)
 			}
+			keepAPIKey(t, svc, database, llmproxy.Anthropic, "")
 			mux := http.NewServeMux()
 			svc.AttachRoutes(mux)
 
