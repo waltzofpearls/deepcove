@@ -20,6 +20,7 @@ import (
 	"github.com/waltzofpearls/deepcove/internal/connect"
 	"github.com/waltzofpearls/deepcove/internal/db"
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
+	"github.com/waltzofpearls/deepcove/internal/sealed"
 	"github.com/waltzofpearls/deepcove/internal/session"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 	"github.com/waltzofpearls/deepcove/internal/tailnet"
@@ -91,12 +92,32 @@ func cmdStart(ctx context.Context, args []string) error {
 	}
 	logger.Info("database ready", "data_dir", cfg.DataDir)
 
+	// Keys and logins are kept sealed. Whatever an earlier version left in the clear is sealed now, after
+	// the migrations, which still move such rows. A pass that fails stops the start: the rows it left in
+	// the clear would read as not set, and would later take the place of whatever was saved meanwhile.
+	sealKey, err := sealed.LoadOrCreateKey(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	sealedNow, cannotOpen, err := session.SealStoredSecrets(sqlDB, sealKey)
+	if err != nil {
+		return fmt.Errorf("encrypt the saved keys and logins: %w", err)
+	}
+	if sealedNow > 0 {
+		logger.Info("saved keys and logins are now encrypted in the database. The file can still hold their old bytes",
+			"count", sealedNow, "fix", "stop deepcove and run: deepcove db rebuild")
+	}
+	if cannotOpen > 0 {
+		logger.Warn("some saved keys and logins were sealed with another key, so they read as not set. Add them again in Settings",
+			"count", cannotOpen)
+	}
+
 	// Persistence: domain-owned SessionRepository over the shared DuckDB connection. Each domain package
 	// owns its own CRUD wrapper (cohesion by bounded context); `internal/db` is just the connection
 	// lifecycle.
 	// Where sessions send their LLM requests. An explicit --llm-proxy-url is stored, so the setting
 	// outlives the flag and a later restart needs no argument.
-	llmProxy, err := session.LoadLLMProxy(sqlDB)
+	llmProxy, err := session.LoadLLMProxy(sqlDB, sealKey)
 	if err != nil {
 		return fmt.Errorf("llm proxy: %w", err)
 	}
@@ -108,7 +129,7 @@ func cmdStart(ctx context.Context, args []string) error {
 		if len(fromFlag.Headers) < len(llmProxy.Headers) {
 			logger.Warn("the LLM proxy moved to a new host, so its headers were removed. Add them again in Settings")
 		}
-		if err := session.StoreLLMProxy(sqlDB, fromFlag); err != nil {
+		if err := session.StoreLLMProxy(sqlDB, sealKey, fromFlag); err != nil {
 			return fmt.Errorf("llm proxy: %w", err)
 		}
 		llmProxy = fromFlag
@@ -121,7 +142,7 @@ func cmdStart(ctx context.Context, args []string) error {
 		return fmt.Errorf("workspace vm: %w", err)
 	}
 	sessionSvc.SetDataDir(cfg.DataDir)
-	sessionSvc.SetLLMProxyStore(session.NewDuckDBLLMProxyStore(sqlDB))
+	sessionSvc.SetLLMProxyStore(session.NewDuckDBLLMProxyStore(sqlDB, sealKey))
 	sessionSvc.SetLLMProxyURL(llmProxy.URL)
 	sessionSvc.SetLLMProxyHeaders(llmProxy.Headers)
 	if llmProxy.URL != "" {
@@ -140,11 +161,11 @@ func cmdStart(ctx context.Context, args []string) error {
 	sessionSvc.SetTailnetClient(tailnetClient)
 
 	// The user's own agent logins, for the sessions that share them. Only this node refreshes them.
-	sharedLoginStore := session.NewSharedLoginStore(sqlDB)
+	sharedLoginStore := session.NewSharedLoginStore(sqlDB, sealKey)
 	logins := sharedlogin.NewKeeper(sharedLoginStore,
 		sharedlogin.Providers(&http.Client{Timeout: 30 * time.Second}, piRunner(ctx, cfg.DataDir, logger)))
 	sessionSvc.SetSharedLogins(logins, sharedLoginStore)
-	sessionSvc.SetAPIKeys(session.NewAPIKeyStore(sqlDB))
+	sessionSvc.SetAPIKeys(session.NewAPIKeyStore(sqlDB, sealKey))
 	// Local TCP: SPA + runtime API, behind LocalGate, which answers only browsers that `deepcove open`
 	// unlocked. Listening comes before the runtimes, since an agent with no sandbox is told this address
 	// for its LLM requests when it starts, and the restarts below can start one.

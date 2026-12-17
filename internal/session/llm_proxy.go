@@ -16,6 +16,7 @@ import (
 
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
+	"github.com/waltzofpearls/deepcove/internal/sealed"
 )
 
 // Sessions send LLM requests to a proxy instead of straight to the provider. The proxy holds the
@@ -33,19 +34,23 @@ type LLMProxyStore interface {
 	SaveLocalEndpoint(endpoint string) error
 }
 
-type duckdbLLMProxyStore struct{ db *sql.DB }
+type duckdbLLMProxyStore struct {
+	db      *sql.DB
+	sealKey *sealed.Key
+}
 
-// NewDuckDBLLMProxyStore constructs an LLMProxyStore over the given database.
-func NewDuckDBLLMProxyStore(database *sql.DB) LLMProxyStore {
-	return &duckdbLLMProxyStore{db: database}
+// NewDuckDBLLMProxyStore constructs an LLMProxyStore over the given database. The headers are kept
+// sealed with sealKey, since they hold tokens.
+func NewDuckDBLLMProxyStore(database *sql.DB, sealKey *sealed.Key) LLMProxyStore {
+	return &duckdbLLMProxyStore{db: database, sealKey: sealKey}
 }
 
 func (s *duckdbLLMProxyStore) Load() (llmproxy.Proxy, error) {
-	return LoadLLMProxy(s.db)
+	return LoadLLMProxy(s.db, s.sealKey)
 }
 
 func (s *duckdbLLMProxyStore) Save(proxy llmproxy.Proxy) error {
-	return StoreLLMProxy(s.db, proxy)
+	return StoreLLMProxy(s.db, s.sealKey, proxy)
 }
 
 func (s *duckdbLLMProxyStore) LocalEndpoint() (string, error) {
@@ -413,14 +418,21 @@ func (s *Service) proxyClient() *http.Client {
 	return http.DefaultClient
 }
 
+// llmProxyHeadersKey names the proxy's headers, which are kept sealed since they hold tokens.
+const llmProxyHeadersKey = "llm_proxy_headers"
+
 // StoreLLMProxy writes the URL and the headers in one transaction, so the node never restarts with one
 // host's URL and another host's headers.
-func StoreLLMProxy(db *sql.DB, proxy llmproxy.Proxy) error {
+func StoreLLMProxy(db *sql.DB, sealKey *sealed.Key, proxy llmproxy.Proxy) error {
 	values := make(map[string]string, len(proxy.Headers))
 	for name := range proxy.Headers {
 		values[name] = proxy.Headers.Get(name)
 	}
 	headers, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
+	sealedHeaders, err := sealKey.Seal(secretRow(llmProxyHeadersKey), string(headers))
 	if err != nil {
 		return err
 	}
@@ -432,8 +444,8 @@ func StoreLLMProxy(db *sql.DB, proxy llmproxy.Proxy) error {
 		_ = tx.Rollback()
 	}()
 	settings := map[string]string{
-		"llm_proxy_url":     proxy.URL,
-		"llm_proxy_headers": string(headers),
+		"llm_proxy_url":               proxy.URL,
+		secretRow(llmProxyHeadersKey): sealedHeaders,
 	}
 	for key, value := range settings {
 		_, err := tx.Exec(
@@ -449,12 +461,12 @@ func StoreLLMProxy(db *sql.DB, proxy llmproxy.Proxy) error {
 }
 
 // LoadLLMProxy reads the stored URL and headers. Nothing stored means sessions use the provider.
-func LoadLLMProxy(db *sql.DB) (llmproxy.Proxy, error) {
+func LoadLLMProxy(db *sql.DB, sealKey *sealed.Key) (llmproxy.Proxy, error) {
 	proxyURL, err := LoadLLMProxyURL(db)
 	if err != nil {
 		return llmproxy.Proxy{}, err
 	}
-	headers, err := loadLLMProxyHeaders(db)
+	headers, err := loadLLMProxyHeaders(db, sealKey)
 	if err != nil {
 		return llmproxy.Proxy{}, err
 	}
@@ -474,17 +486,10 @@ func LoadLLMProxyURL(db *sql.DB) (string, error) {
 	return v, err
 }
 
-func loadLLMProxyHeaders(db *sql.DB) (http.Header, error) {
-	var body string
-	err := db.QueryRow(`SELECT value FROM settings WHERE key = 'llm_proxy_headers'`).Scan(&body)
-	if errors.Is(err, sql.ErrNoRows) {
-		return http.Header{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
+// loadLLMProxyHeaders reads the stored headers. Headers this machine's key cannot open read as none.
+func loadLLMProxyHeaders(db *sql.DB, sealKey *sealed.Key) (http.Header, error) {
 	var values map[string]string
-	if err := json.Unmarshal([]byte(body), &values); err != nil {
+	if _, err := loadSecret(db, sealKey, llmProxyHeadersKey, &values); err != nil {
 		return nil, fmt.Errorf("session: stored llm proxy headers: %w", err)
 	}
 	headers := make(http.Header, len(values))

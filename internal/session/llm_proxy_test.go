@@ -249,7 +249,7 @@ func TestAgentLaunchCommand(t *testing.T) {
 
 func TestLLMProxyEndpoints(t *testing.T) {
 	svc, _, _, database := newTestService(t)
-	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database))
+	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database, testSealKey(t)))
 	mux := http.NewServeMux()
 	svc.AttachRoutes(mux)
 
@@ -365,7 +365,7 @@ func TestService_llmProxyEndpoint(t *testing.T) {
 // A change from the UI must not race a session being built. This caught a real race before the lock.
 func TestLLMProxyURLIsSafeUnderConcurrentUse(t *testing.T) {
 	svc, _, _, database := newTestService(t)
-	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database))
+	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database, testSealKey(t)))
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -546,7 +546,7 @@ func TestNormalizeLLMProxyHeader(t *testing.T) {
 
 func TestLLMProxyHeaderEndpoints(t *testing.T) {
 	svc, _, _, database := newTestService(t)
-	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database))
+	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database, testSealKey(t)))
 	mux := http.NewServeMux()
 	svc.AttachRoutes(mux)
 
@@ -596,7 +596,7 @@ func TestLLMProxyHeaderEndpoints(t *testing.T) {
 	if w := put(`{"url":"` + border0 + `","headers":[{"name":"Border0-Token"}]}`); w.Code != http.StatusOK {
 		t.Fatalf("keep: status %d, body %s", w.Code, w.Body)
 	}
-	stored, err := LoadLLMProxy(database)
+	stored, err := LoadLLMProxy(database, testSealKey(t))
 	if err != nil {
 		t.Fatalf("LoadLLMProxy: %v", err)
 	}
@@ -1005,7 +1005,7 @@ func TestService_StopAgentsOnAMovedLLMEndpoint(t *testing.T) {
 			provisioner.stopErr = tc.stopErr
 			database := db.OpenForTest(t)
 			svc := newServiceWithNamedRuntime(t, database, provisioner, RuntimeSandboxless)
-			store := NewDuckDBLLMProxyStore(database)
+			store := NewDuckDBLLMProxyStore(database, testSealKey(t))
 			svc.SetLLMProxyStore(store)
 			svc.SetLocalLLMEndpoint(newEndpoint)
 			if err := store.SaveLocalEndpoint(tc.saved); err != nil {

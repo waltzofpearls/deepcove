@@ -63,7 +63,7 @@ func TestSharedLoginEndpoints(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, _, database := newTestService(t)
-			store := NewSharedLoginStore(database)
+			store := NewSharedLoginStore(database, testSealKey(t))
 			_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 			_ = store.SaveOtherAccounts("claude", tc.others)
 			if !tc.noKeeper {
@@ -122,7 +122,7 @@ func TestService_sharedLoginStatus(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, _, database := newTestService(t)
-			store := NewSharedLoginStore(database)
+			store := NewSharedLoginStore(database, testSealKey(t))
 			for key, login := range tc.stored {
 				_ = store.Save(key, login)
 			}
@@ -152,7 +152,7 @@ func TestService_sharesLogin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			svc, _, _, database := newTestService(t)
-			store := NewSharedLoginStore(database)
+			store := NewSharedLoginStore(database, testSealKey(t))
 			_ = store.SetDefaultLoginMode("claude", tc.defaultMode)
 			svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{"claude": staticProvider{}}), store)
 			sess, err := svc.Create(ctx, CreateRequest{Agent: "claude"})

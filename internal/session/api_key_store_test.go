@@ -7,7 +7,7 @@ import (
 )
 
 func TestAPIKeyStore_RoundTrip(t *testing.T) {
-	store := NewAPIKeyStore(db.OpenForTest(t))
+	store := NewAPIKeyStore(db.OpenForTest(t), testSealKey(t))
 
 	if key, err := store.apiKey("anthropic"); err != nil || key != "" {
 		t.Fatalf("apiKey before any save = %q, %v; want none", key, err)

@@ -85,7 +85,7 @@ func TestService_loginModeOrDefault(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, _, database := newTestService(t)
-			store := NewSharedLoginStore(database)
+			store := NewSharedLoginStore(database, testSealKey(t))
 			if tc.defaultMode != "" {
 				_ = store.SetDefaultLoginMode("claude", tc.defaultMode)
 			}
@@ -256,7 +256,7 @@ func TestService_APIKeyForSessionWithoutSandbox(t *testing.T) {
 func TestSetLoginMode_PutsTheAgentBackWhenTheRestartFails(t *testing.T) {
 	ctx := context.Background()
 	svc, fake, _, _ := newTestService(t)
-	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(nil))
+	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(nil, testSealKey(t)))
 	svc.SetLLMProxyURL("http://100.75.35.244:9000")
 	sess := mustRunning(t, svc)
 
@@ -325,7 +325,7 @@ func TestService_sharesLogin_WhileTheMachineBoots(t *testing.T) {
 			runtime := &startAskingSandbox{forwardingSandbox: forwardingSandbox{newFakeSandbox()}}
 			svc := newServiceWithRuntime(t, db.OpenForTest(t), runtime)
 			runtime.svc = svc
-			svc.sharedLoginStore = NewSharedLoginStore(db.OpenForTest(t))
+			svc.sharedLoginStore = NewSharedLoginStore(db.OpenForTest(t), testSealKey(t))
 
 			if _, err := svc.Create(context.Background(), CreateRequest{Agent: "claude", LoginMode: tc.mode}); err != nil {
 				t.Fatalf("Create: %v", err)
@@ -484,7 +484,7 @@ func TestSetLoginMode_WaitsForTheSharedLogin(t *testing.T) {
 			database := db.OpenForTest(t)
 			svc := newServiceWithRuntime(t, database, runtime)
 			svc.SetLLMProxyURL("http://100.75.35.244:9000")
-			store := NewSharedLoginStore(database)
+			store := NewSharedLoginStore(database, testSealKey(t))
 			if tc.loggedIn {
 				_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 			}
@@ -525,7 +525,7 @@ func TestSetLoginMode_StartsTheAgentWhenTheSharedLoginIsLate(t *testing.T) {
 	database := db.OpenForTest(t)
 	svc := newServiceWithRuntime(t, database, runtime)
 	svc.SetLLMProxyURL("http://100.75.35.244:9000")
-	store := NewSharedLoginStore(database)
+	store := NewSharedLoginStore(database, testSealKey(t))
 	_ = store.Save("claude", sharedlogin.Login{AccessToken: "a", RefreshToken: "r", AccountID: "account-1"})
 	svc.SetSharedLogins(sharedlogin.NewKeeper(store, map[string]sharedlogin.Provider{"claude": staticProvider{}}), store)
 	svc.sharedLoginWaitLimit, svc.sharedLoginWaitEvery = 20*time.Millisecond, time.Millisecond
