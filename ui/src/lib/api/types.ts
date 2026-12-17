@@ -123,11 +123,27 @@ export interface LLMProxyHeaderEdit {
   value?: string;
 }
 
+// ProviderKey is one model provider, and whether a node holds an API key for it. The key itself never
+// leaves the node.
+export interface ProviderKey {
+  provider: string;
+  name: string;
+  // What the provider's keys start with.
+  key_example: string;
+  // The agents whose sessions can log in with the key.
+  used_by: string[];
+  has_key: boolean;
+  // The saved key's last four characters, empty when it is too short to spare them.
+  key_ending: string;
+}
+
 // SharedLoginStatus mirrors internal/sharedlogin.Status, plus the node's login settings.
 export interface SharedLoginStatus {
   logged_in: boolean;
   // How new sessions on this node log in, unless the user picks otherwise when creating one.
   default_login_mode: LoginMode;
+  // The provider whose key the agent logs in with. Missing from a node on an earlier version.
+  api_key_provider?: string;
   has_api_key: boolean;
   // The saved key's last four characters, empty when it is too short to spare them.
   api_key_ending: string;
@@ -241,8 +257,6 @@ export interface Agent {
   // shared login is not one account.
   shared_login_label?: string;
   shared_login_detail?: string;
-  // api_key_example is what the vendor's API keys start with.
-  api_key_example: string;
   sandboxed: SandboxedAgent;
 }
 

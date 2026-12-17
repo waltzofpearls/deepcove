@@ -1,20 +1,20 @@
 <script lang="ts" module>
   // The card's header and every row share these columns, so they line up like one table.
-  export const loginRowColumns =
-    'sm:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,3.5fr)]';
+  export const loginRowColumns = 'sm:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,5fr)]';
 </script>
 
 <script lang="ts">
-  // One node's row in an agent's login card. The login, the default and the API key all live on that
-  // node, so every read and save goes to it.
+  // One node's row in an agent's login card. The login and the default both live on that node, so every
+  // read and save goes to it.
   import { untrack } from 'svelte';
   import { api } from '$lib/api/client';
   import { nodeHost } from '$lib/api/sessions';
+  import { apiKeyChanges } from '$lib/stores/apiKeys.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { usePolling } from '$lib/polling';
   import OtherAccountChoice from '$lib/components/session/OtherAccountChoice.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { loginChoices, loginFallsBack } from '$lib/util/loginMode';
+  import { withArticle } from '$lib/util/apiKeys';
+  import { loginChoices, loginFallsBack, savedApiKey } from '$lib/util/loginMode';
   import { machineName } from '$lib/util/tailnet';
   import type { Agent, LoginMode, NodeInfo, SharedLoginStatus } from '$lib/api/types';
 
@@ -24,7 +24,6 @@
   let loadError = $state('');
   let saving = $state(false);
   let saveError = $state('');
-  let apiKeyDraft = $state('');
 
   // The node list is rebuilt on every poll, so the polling below keys on these values, not the object.
   const nodeKey = $derived(`${node.stable_node_id}|${node.dns_name}|${node.online}`);
@@ -40,6 +39,7 @@
     status
       ? loginChoices(agent, 'session_vm', {
           proxyUrl: llmProxyUrl,
+          apiKeyProvider: status.api_key_provider,
           hasApiKey: status.has_api_key,
           apiKeyEnding: status.api_key_ending,
         })
@@ -63,12 +63,21 @@
     !status?.logged_in ? 'Nobody yet' : status.account || `One ${agent.display_name} login`,
   );
 
-  async function save(settings: { default_login_mode?: LoginMode; api_key?: string }) {
+  const usesApiKey = $derived(agent.login_modes.includes('api_key'));
+  // Missing from a node on an earlier version, which keeps its key the old way.
+  const apiKeyProvider = $derived(status?.api_key_provider ?? 'API');
+  // The key new sessions on this node use, said only when that is how they log in.
+  const savedKeyNote = $derived(
+    status?.has_api_key && status.default_login_mode === 'api_key'
+      ? savedApiKey({ apiKeyProvider, apiKeyEnding: status.api_key_ending })
+      : '',
+  );
+
+  async function save(settings: { default_login_mode: LoginMode }) {
     saving = true;
     saveError = '';
     try {
       status = await api.saveLoginSettings(agent.name, settings, host);
-      apiKeyDraft = '';
     } catch (e) {
       saveError = e instanceof Error ? e.message : String(e);
     } finally {
@@ -78,6 +87,8 @@
 
   $effect(() => {
     void nodeKey;
+    // A key added or removed in the API keys card changes what this row offers, so it asks again.
+    void apiKeyChanges.count;
     const online = untrack(() => node.online && reachable);
     const target = host;
     if (!online) return;
@@ -114,11 +125,11 @@
     {#if node.self}<div class="text-xs text-muted-foreground">This machine</div>{/if}
   </div>
   {#if !node.online || !reachable}
-    <p class="text-xs text-muted-foreground sm:col-span-3">
+    <p class="text-xs text-muted-foreground sm:col-span-2">
       {node.online ? "Can't reach this node" : 'Offline'}
     </p>
   {:else if status === null}
-    <p class="text-xs sm:col-span-3" class:text-destructive={!!loadError}>
+    <p class="text-xs sm:col-span-2" class:text-destructive={!!loadError}>
       {loadError || 'Loading…'}
     </p>
   {:else}
@@ -136,42 +147,25 @@
           <option value={choice.mode} disabled={!!choice.unavailable}>{choice.label}</option>
         {/each}
       </select>
-      {#if defaultFallsBack}<div class="text-xs text-warning">{fallbackNote}</div>{/if}
-    </div>
-    <div class="min-w-0" class:hidden={!agent.login_modes.includes('api_key')}>
-      {#if status.has_api_key}
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-sm text-muted-foreground">
-            <span class="sm:hidden">API key</span>
-            {status.api_key_ending ? `•••• ${status.api_key_ending}` : 'Saved'}
-          </span>
-          <Button size="sm" variant="ghost" disabled={saving} onclick={() => save({ api_key: '' })}>
-            Remove
-          </Button>
+      {#if defaultFallsBack}
+        <div class="text-xs text-warning">
+          {fallbackNote}
+          {#if status.default_login_mode === 'api_key'}
+            <a href="#api-keys" class="underline">Add one in API keys</a>
+          {/if}
         </div>
-      {:else}
-        <div class="flex items-center gap-2">
-          <input
-            type="password"
-            bind:value={apiKeyDraft}
-            placeholder={agent.api_key_example}
-            autocomplete="off"
-            class="h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-            aria-label={`${agent.display_name} API key for ${nodeName}`}
-          />
-          <Button
-            size="sm"
-            disabled={saving || !apiKeyDraft.trim()}
-            onclick={() => save({ api_key: apiKeyDraft })}
-          >
-            Save
-          </Button>
+      {:else if savedKeyNote}
+        <div class="text-xs text-muted-foreground">{savedKeyNote}</div>
+      {:else if usesApiKey && status.api_key_provider && !status.has_api_key}
+        <div class="text-xs text-muted-foreground">
+          My API key needs {withArticle(apiKeyProvider)} key on this node.
+          <a href="#api-keys" class="underline">Add one in API keys</a>
         </div>
       {/if}
     </div>
     {#if status.waiting}
       <div
-        class="space-y-2 rounded-md border border-border bg-primary/5 p-3 sm:col-span-3 sm:col-start-2"
+        class="space-y-2 rounded-md border border-border bg-primary/5 p-3 sm:col-span-2 sm:col-start-2"
       >
         <p class="text-sm">
           {`A session logged in as ${status.waiting.account || 'another account'}.`}
@@ -185,7 +179,7 @@
       </div>
     {/if}
     {#if saveError}
-      <p class="text-xs text-destructive sm:col-span-3 sm:col-start-2">{saveError}</p>
+      <p class="text-xs text-destructive sm:col-span-2 sm:col-start-2">{saveError}</p>
     {/if}
   {/if}
 </div>

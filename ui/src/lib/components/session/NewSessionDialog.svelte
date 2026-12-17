@@ -694,6 +694,7 @@
     loginSetup && llmProxyChecked && selectedAgent
       ? loginChoices(selectedAgent, loginPlace, {
           proxyUrl: llmProxyUrl,
+          apiKeyProvider: loginSetup.api_key_provider,
           hasApiKey: loginSetup.has_api_key,
           apiKeyEnding: loginSetup.api_key_ending,
         })

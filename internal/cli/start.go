@@ -144,6 +144,7 @@ func cmdStart(ctx context.Context, args []string) error {
 	logins := sharedlogin.NewKeeper(sharedLoginStore,
 		sharedlogin.Providers(&http.Client{Timeout: 30 * time.Second}, piRunner(ctx, cfg.DataDir, logger)))
 	sessionSvc.SetSharedLogins(logins, sharedLoginStore)
+	sessionSvc.SetAPIKeys(session.NewAPIKeyStore(sqlDB))
 	// Local TCP: SPA + runtime API, behind LocalGate, which answers only browsers that `deepcove open`
 	// unlocked. Listening comes before the runtimes, since an agent with no sandbox is told this address
 	// for its LLM requests when it starts, and the restarts below can start one.

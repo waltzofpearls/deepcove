@@ -21,6 +21,7 @@ import type {
   SharedLoginStatus,
   NodeInfo,
   Preflight,
+  ProviderKey,
   RuntimesViewResponse,
   Session,
   SessionHost,
@@ -340,15 +341,37 @@ export const api = {
     );
   },
 
-  // saveLoginSettings sets the node's default login mode or its API key. An empty key removes it.
+  // saveLoginSettings sets how new sessions on the node log in.
   saveLoginSettings(
     agent: string,
-    settings: { default_login_mode?: LoginMode; api_key?: string },
+    settings: { default_login_mode: LoginMode },
     host?: SessionHost,
   ): Promise<SharedLoginStatus> {
     return request(
       `/shared-logins/${encodeURIComponent(agent)}`,
       { method: 'PUT', body: JSON.stringify(settings) },
+      transportForHost(host),
+    );
+  },
+
+  // apiKeys lists the providers a node can keep an API key for. Per node, like the shared login.
+  apiKeys(host?: SessionHost, signal?: AbortSignal): Promise<ProviderKey[]> {
+    return request('/api-keys', { signal }, transportForHost(host));
+  },
+
+  // saveApiKey has a node keep key for provider, in place of any it held.
+  saveApiKey(provider: string, key: string, host?: SessionHost): Promise<ProviderKey[]> {
+    return request(
+      `/api-keys/${encodeURIComponent(provider)}`,
+      { method: 'PUT', body: JSON.stringify({ key }) },
+      transportForHost(host),
+    );
+  },
+
+  removeApiKey(provider: string, host?: SessionHost): Promise<ProviderKey[]> {
+    return request(
+      `/api-keys/${encodeURIComponent(provider)}`,
+      { method: 'DELETE' },
       transportForHost(host),
     );
   },

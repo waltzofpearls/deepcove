@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/waltzofpearls/deepcove/internal/db"
+	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 )
@@ -88,7 +89,7 @@ func TestService_loginModeOrDefault(t *testing.T) {
 			if tc.defaultMode != "" {
 				_ = store.SetDefaultLoginMode("claude", tc.defaultMode)
 			}
-			_ = store.SetAPIKey("claude", tc.apiKey)
+			keepAPIKey(t, svc, database, llmproxy.Anthropic, tc.apiKey)
 			svc.sharedLoginStore = store
 			svc.SetLLMProxyURL(tc.proxyURL)
 			svc.SetLLMProxyHeaders(tc.proxyHeaders)
@@ -178,8 +179,6 @@ func TestService_SetLoginMode(t *testing.T) {
 func TestService_APIKeyFor(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, database := newTestService(t)
-	store := NewSharedLoginStore(database)
-	svc.sharedLoginStore = store
 	sess, err := svc.Create(ctx, CreateRequest{Agent: "claude"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -199,7 +198,7 @@ func TestService_APIKeyFor(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_ = store.SetAPIKey("claude", tc.saved)
+			keepAPIKey(t, svc, database, llmproxy.Anthropic, tc.saved)
 			if err := svc.repo.UpdateLoginMode(ctx, placeholderOwner, sess.ID, tc.mode, sess.UpdatedAt); err != nil {
 				t.Fatal(err)
 			}
@@ -211,8 +210,8 @@ func TestService_APIKeyFor(t *testing.T) {
 			if (err != nil) != tc.wantErr || got.Key != tc.want {
 				t.Errorf("APIKeyFor = %q, %v; want %q, an error: %v", got.Key, err, tc.want, tc.wantErr)
 			}
-			if got.Key != "" && got.Provider != agents["claude"].API.Provider {
-				t.Errorf("APIKeyFor sends the key to %+v, want Claude's provider", got.Provider)
+			if got.Key != "" && got.Provider != llmproxy.Anthropic {
+				t.Errorf("APIKeyFor sends the key to %+v, want Anthropic", got.Provider)
 			}
 		})
 	}
@@ -221,9 +220,7 @@ func TestService_APIKeyFor(t *testing.T) {
 func TestService_APIKeyForSessionWithoutSandbox(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, database := newTestService(t)
-	store := NewSharedLoginStore(database)
-	svc.sharedLoginStore = store
-	_ = store.SetAPIKey("claude", "sk-ant-1234")
+	keepAPIKey(t, svc, database, llmproxy.Anthropic, "sk-ant-1234")
 	svc.SetLocalLLMEndpoint("http://127.0.0.1:9000/llm")
 	root := t.TempDir()
 	svc.SetShareRoots(sandbox.ShareRoots{Allowed: []string{root}})

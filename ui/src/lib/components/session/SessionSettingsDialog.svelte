@@ -145,6 +145,7 @@
           session.on_workspace_vm ? 'workspace_vm' : onThisMachine ? 'no_sandbox' : 'session_vm',
           {
             proxyUrl: llmProxyUrl,
+            apiKeyProvider: loginSetup.api_key_provider,
             hasApiKey: loginSetup.has_api_key,
             apiKeyEnding: loginSetup.api_key_ending,
           },

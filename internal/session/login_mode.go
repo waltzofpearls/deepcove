@@ -48,14 +48,14 @@ func (s *Service) checkLoginMode(mode LoginMode, agent AgentSpec, runtime sandbo
 			return fmt.Errorf("%w: this runtime cannot add the saved API key on the way out", ErrInvalidInput)
 		}
 		key := ""
-		if s.sharedLoginStore != nil {
+		if s.apiKeys != nil {
 			var err error
-			if key, err = s.sharedLoginStore.APIKey(agent.Name); err != nil {
+			if key, err = s.apiKeys.apiKey(agent.API.Provider.ID); err != nil {
 				return err
 			}
 		}
 		if key == "" {
-			return fmt.Errorf("%w: no API key is saved. Add one in Settings", ErrInvalidInput)
+			return fmt.Errorf("%w: no %s key is saved. Add one in Settings", ErrInvalidInput, agent.API.Provider.Name)
 		}
 	case LoginWithLLMProxy:
 		proxy := s.LLMProxy()
@@ -213,12 +213,12 @@ func (s *Service) apiKeyForSession(sess *Session) (llmproxy.APIKey, error) {
 	if err != nil {
 		return llmproxy.APIKey{}, err
 	}
-	key, err := s.sharedLoginStore.APIKey(sess.Agent)
+	key, err := s.apiKeys.apiKey(agent.API.Provider.ID)
 	if err != nil {
 		return llmproxy.APIKey{}, err
 	}
 	if key == "" {
-		return llmproxy.APIKey{}, errors.New("no API key is saved. Add one in Settings")
+		return llmproxy.APIKey{}, fmt.Errorf("no %s key is saved. Add one in Settings", agent.API.Provider.Name)
 	}
 	return llmproxy.APIKey{Key: key, Provider: agent.API.Provider}, nil
 }

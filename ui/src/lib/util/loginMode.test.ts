@@ -120,6 +120,56 @@ describe('loginChoices', () => {
   });
 });
 
+describe('the API key choice', () => {
+  const cases: {
+    name: string;
+    apiKeyProvider?: string;
+    hasApiKey: boolean;
+    apiKeyEnding: string;
+    wantDetail: string;
+    wantUnavailable?: string;
+  }[] = [
+    {
+      name: 'a saved key',
+      apiKeyProvider: 'Anthropic',
+      hasApiKey: true,
+      apiKeyEnding: '4f2a',
+      wantDetail: 'The Anthropic key on this node, ending 4f2a. Change it in Settings, API keys.',
+    },
+    {
+      name: 'a saved key too short to show an ending',
+      apiKeyProvider: 'OpenAI API',
+      hasApiKey: true,
+      apiKeyEnding: '',
+      wantDetail: 'The OpenAI API key on this node. Change it in Settings, API keys.',
+    },
+    {
+      name: 'no key yet',
+      apiKeyProvider: 'Anthropic',
+      hasApiKey: false,
+      apiKeyEnding: '',
+      wantDetail: '',
+      wantUnavailable: 'No Anthropic key on this node yet. Add one in Settings, API keys.',
+    },
+    {
+      name: 'a node on an earlier version, which names no provider',
+      hasApiKey: false,
+      apiKeyEnding: '',
+      wantDetail: '',
+      wantUnavailable: 'No API key on this node yet. Add one in Settings, API keys.',
+    },
+  ];
+  for (const tc of cases) {
+    it(tc.name, () => {
+      const choice = loginChoices(claude, 'session_vm', { proxyUrl: '', ...tc }).find(
+        (candidate) => candidate.mode === 'api_key',
+      );
+      expect(choice?.detail).toBe(tc.wantDetail);
+      expect(choice?.unavailable).toBe(tc.wantUnavailable);
+    });
+  }
+});
+
 describe('changesAgentEnv', () => {
   const cases: [LoginMode, LoginMode, boolean][] = [
     ['shared', 'in_session', false],

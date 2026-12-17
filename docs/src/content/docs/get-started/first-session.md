@@ -47,6 +47,9 @@ When there is more than one way, the dialog asks:
 | Shared VM     | The workspace VM's login, My API key, and LLM proxy if one is set up       |
 | No isolation  | The login on this machine, My API key, and LLM proxy if one is set up      |
 
+**My API key** uses the key you add for that machine in **Settings**, under **API keys**: an Anthropic key
+for Claude Code, an OpenAI key for Codex.
+
 To log in inside a session, run `/login` in Claude Code. In Codex, sign in with a device code, since a
 browser login cannot reach back into a VM.
 
