@@ -26,9 +26,22 @@ func keepAPIKey(t *testing.T, svc *Service, database *sql.DB, provider llmproxy.
 	}
 }
 
+// keepUnreadableAPIKey saves a row for provider that opens with the node's key but does not hold a key.
+func keepUnreadableAPIKey(t *testing.T, database *sql.DB, provider llmproxy.Provider) {
+	t.Helper()
+	row := secretRow(apiKeyKey(provider.ID))
+	stored, err := testSealKey(t).Seal(row, "not a saved key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveSettingText(database, row, stored); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestService_APIKeyHandlers(t *testing.T) {
-	anthropic := apiKeyView{Provider: "anthropic", Name: "Anthropic", KeyExample: "sk-ant-…", UsedBy: []string{"Claude Code"}}
-	openAI := apiKeyView{Provider: "openai", Name: "OpenAI API", KeyExample: "sk-proj-…", UsedBy: []string{"Codex"}}
+	anthropic := apiKeyView{Provider: "anthropic", Name: "Anthropic", KeyExample: "sk-ant-…", UsedBy: []string{"Claude Code", "Pi"}, ReadAtStart: []string{"Pi"}}
+	openAI := apiKeyView{Provider: "openai", Name: "OpenAI API", KeyExample: "sk-proj-…", UsedBy: []string{"Codex", "Pi"}, ReadAtStart: []string{"Pi"}}
 	withKey := func(view apiKeyView, ending string) apiKeyView {
 		view.HasKey, view.KeyEnding = true, ending
 		return view

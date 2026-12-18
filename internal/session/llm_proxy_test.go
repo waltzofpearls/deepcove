@@ -247,6 +247,59 @@ func TestAgentLaunchCommand(t *testing.T) {
 	}
 }
 
+func TestService_proxiedKeyEnv(t *testing.T) {
+	pieces := []string{
+		"DEEPCOVE_KEY_PROXY_NAMES=api.anthropic.com api.openai.com generativelanguage.googleapis.com",
+		"DEEPCOVE_KEY_PROXY_HOSTS=/etc/deepcove/hosts", "DEEPCOVE_KEY_PROXY_CA=/etc/deepcove/key-proxy-ca.pem",
+	}
+	cases := []struct {
+		name string
+		// kept are the providers the node keeps a key for.
+		kept []llmproxy.Provider
+		// unreadable is a provider whose saved key cannot be read.
+		unreadable *llmproxy.Provider
+		agent      string
+		mode       LoginMode
+		want       []string
+	}{
+		{
+			name: "a stand-in for each key the node keeps", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI},
+			agent: "pi", mode: LoginShared,
+			want: append([]string{"DEEPCOVE_PROXIED_KEYS=ANTHROPIC_API_KEY=deepcove-s1 OPENAI_API_KEY=sk-deepcove-s1"}, pieces...),
+		},
+		{
+			name: "no stand-in for a provider with no key, which Pi would take as usable", kept: []llmproxy.Provider{llmproxy.OpenAI},
+			agent: "pi", mode: LoginShared,
+			want: append([]string{"DEEPCOVE_PROXIED_KEYS=OPENAI_API_KEY=sk-deepcove-s1"}, pieces...),
+		},
+		{
+			name: "a key that cannot be read does not hide the next one", kept: []llmproxy.Provider{llmproxy.OpenAI},
+			unreadable: &llmproxy.Anthropic, agent: "pi", mode: LoginShared,
+			want: append([]string{"DEEPCOVE_PROXIED_KEYS=OPENAI_API_KEY=sk-deepcove-s1"}, pieces...),
+		},
+		{name: "nothing when the node keeps no key", agent: "pi", mode: LoginShared},
+		{name: "nothing on its own login", kept: []llmproxy.Provider{llmproxy.Anthropic}, agent: "pi", mode: LoginInSession},
+		{name: "nothing on the LLM proxy", kept: []llmproxy.Provider{llmproxy.Anthropic}, agent: "pi", mode: LoginWithLLMProxy},
+		{name: "nothing for an agent that takes its key another way", kept: []llmproxy.Provider{llmproxy.Anthropic}, agent: "claude", mode: LoginShared},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _, database := newTestService(t)
+			svc.SetAPIKeys(NewAPIKeyStore(database, testSealKey(t)))
+			for _, provider := range tc.kept {
+				keepAPIKey(t, svc, database, provider, "a-key")
+			}
+			if tc.unreadable != nil {
+				keepUnreadableAPIKey(t, database, *tc.unreadable)
+			}
+			got := svc.proxiedKeyEnv(&Session{ID: "s1", Agent: tc.agent, LoginMode: tc.mode}, agents[tc.agent])
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("proxiedKeyEnv = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLLMProxyEndpoints(t *testing.T) {
 	svc, _, _, database := newTestService(t)
 	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database, testSealKey(t)))

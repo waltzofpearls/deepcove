@@ -58,6 +58,13 @@ a ChatGPT sign in you make in one Pi session is kept on that machine and used by
 there. A login to any other provider stays in the session you made it in. Pi can also use the LLM proxy if
 one is set up.
 
+In a VM, **Pi's shared logins** also brings the Anthropic and OpenAI keys you added for that machine in
+**Settings**, under **API keys**. Pi calls the provider as usual and deepcove puts the key on the request
+on its way out, so the key itself never enters the VM. Anything Pi runs in the session can make requests
+that use the key in the same way. A key or a login the session has of its own wins over the one from
+Settings. A Pi session that is already running uses a first key once you stop and start it. Remove a key
+in Settings and every Pi session stops using it at once.
+
 ## Pick a size
 
 A session's own VM is **Small** (1 CPU, 1 GB), **Medium** (1 CPU, 2 GB) or **Custom**. Medium is the

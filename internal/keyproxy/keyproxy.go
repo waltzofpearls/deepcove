@@ -201,9 +201,17 @@ func keyOf(keyFor KeyFor, sessionID string, provider Provider) (string, error) {
 		}
 	}
 	if key == "" {
-		return "", fmt.Errorf("deepcove keeps no %s key for this session", provider.Name)
+		return "", noKeyError{provider: provider.Name}
 	}
 	return key, nil
+}
+
+// noKeyError is what a session is told when the node keeps no key for the provider it called. It is a
+// whole sentence, since the person reads it as the agent's own error line.
+type noKeyError struct{ provider string }
+
+func (e noKeyError) Error() string {
+	return "No " + e.provider + " key on this node. Add one in deepcove Settings, API keys, then send this again."
 }
 
 // swap is the key to put on a request, and the header the stand-in came in.

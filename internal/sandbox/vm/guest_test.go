@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -191,7 +192,14 @@ func TestGuest_ServeKeyProxy(t *testing.T) {
 	}
 	m := newFakeMachine()
 	g := NewGuest(m, nil)
-	if err := g.ServeKeyProxy(proxy); err != nil {
+	// The node keeps no key, and says which provider it was asked for.
+	keyFor := func(sessionID string, provider keyproxy.Provider) (string, error) {
+		if sessionID != "s1" || provider.Host != "api.anthropic.com" {
+			return "", fmt.Errorf("asked for %s on %s", sessionID, provider.Host)
+		}
+		return "", nil
+	}
+	if err := g.ServeKeyProxy(proxy, keyFor); err != nil {
 		t.Fatalf("ServeKeyProxy: %v", err)
 	}
 	trusted := x509.NewCertPool()
@@ -202,7 +210,7 @@ func TestGuest_ServeKeyProxy(t *testing.T) {
 		// wantAnswer is what the proxy says to a session's stand-in, empty when the name is refused.
 		wantAnswer string
 	}{
-		{name: "a provider's name is answered, and this VM has no key kept yet", host: "api.anthropic.com", wantAnswer: "deepcove keeps no Anthropic key"},
+		{name: "a provider's name is answered from this VM's keys, and the node keeps none", host: "api.anthropic.com", wantAnswer: "No Anthropic key on this node."},
 		{name: "any other name is refused", host: "example.com"},
 	}
 	for _, tc := range cases {

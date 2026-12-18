@@ -21,7 +21,9 @@ type apiKeyView struct {
 	KeyExample string `json:"key_example"`
 	// UsedBy are the agents whose sessions can log in with the key.
 	UsedBy []string `json:"used_by"`
-	HasKey bool     `json:"has_key"`
+	// ReadAtStart are the ones among them that only find a first key when they start.
+	ReadAtStart []string `json:"read_at_start"`
+	HasKey      bool     `json:"has_key"`
 	// KeyEnding is the key's last four characters, empty when it is too short to spare them.
 	KeyEnding string `json:"key_ending"`
 }
@@ -30,7 +32,7 @@ type apiKeyView struct {
 func (s *Service) apiKeyViews() ([]apiKeyView, error) {
 	views := []apiKeyView{}
 	for _, provider := range llmproxy.Providers() {
-		usedBy := agentsThatUseAPIKeyFor(provider)
+		usedBy, readAtStart := agentsThatUseAPIKeyFor(provider)
 		if len(usedBy) == 0 {
 			continue
 		}
@@ -40,22 +42,29 @@ func (s *Service) apiKeyViews() ([]apiKeyView, error) {
 		}
 		views = append(views, apiKeyView{
 			Provider: provider.ID, Name: provider.Name, KeyExample: provider.KeyExample,
-			UsedBy: usedBy, HasKey: key != "", KeyEnding: apiKeyEnding(key),
+			UsedBy: usedBy, ReadAtStart: readAtStart, HasKey: key != "", KeyEnding: apiKeyEnding(key),
 		})
 	}
 	return views, nil
 }
 
-// agentsThatUseAPIKeyFor names the agents that can log in with the user's key for provider.
-func agentsThatUseAPIKeyFor(provider llmproxy.Provider) []string {
-	var names []string
+// agentsThatUseAPIKeyFor names the agents that can log in with the user's key for provider. readAtStart
+// are the ones that use it through the key proxy, which hands out a stand-in when the agent starts.
+func agentsThatUseAPIKeyFor(provider llmproxy.Provider) (usedBy, readAtStart []string) {
 	for _, agent := range agents {
-		if agent.API.Provider.ID == provider.ID && slices.Contains(agent.LoginModes, LoginWithAPIKey) {
-			names = append(names, agent.DisplayName)
+		isProxied := slices.ContainsFunc(agent.API.ProxiedKeys, func(proxied ProxiedKey) bool {
+			return proxied.Provider.ID == provider.ID
+		})
+		switch {
+		case isProxied:
+			usedBy, readAtStart = append(usedBy, agent.DisplayName), append(readAtStart, agent.DisplayName)
+		case agent.API.Provider.ID == provider.ID && slices.Contains(agent.LoginModes, LoginWithAPIKey):
+			usedBy = append(usedBy, agent.DisplayName)
 		}
 	}
-	sort.Strings(names)
-	return names
+	sort.Strings(usedBy)
+	sort.Strings(readAtStart)
+	return usedBy, readAtStart
 }
 
 func apiKeyEnding(key string) string {
@@ -116,7 +125,7 @@ func (s *Service) handleRemoveAPIKey(w http.ResponseWriter, r *http.Request) {
 func (s *Service) apiKeyProvider(w http.ResponseWriter, r *http.Request) (llmproxy.Provider, bool) {
 	if s.apiKeys != nil {
 		for _, provider := range llmproxy.Providers() {
-			if provider.ID == r.PathValue("provider") && len(agentsThatUseAPIKeyFor(provider)) > 0 {
+			if usedBy, _ := agentsThatUseAPIKeyFor(provider); provider.ID == r.PathValue("provider") && len(usedBy) > 0 {
 				return provider, true
 			}
 		}

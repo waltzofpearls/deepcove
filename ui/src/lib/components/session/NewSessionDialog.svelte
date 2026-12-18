@@ -193,9 +193,15 @@
       nodeId = lastNode?.stable_node_id ?? defaultNodeId(hostNodes);
     });
   });
-  // A pick made yourself lasts this visit only.
+  // A visit lasts while this is open, and through a trip to add an API key, which closes it. What you
+  // picked and typed lasts a visit, so that trip brings you back to the form as you left it.
+  let isAwayAddingKey = $state(false);
+  const inVisit = $derived(open || isAwayAddingKey);
   $effect(() => {
-    if (open) return;
+    if (open) isAwayAddingKey = false;
+  });
+  $effect(() => {
+    if (inVisit) return;
     isAgentPicked = false;
     isNodePicked = false;
   });
@@ -244,7 +250,7 @@
   // from that node's last pick or default. Not on a re-read of the same node, such as the one after a
   // setup, which would drop the VM you just picked.
   $effect(() => {
-    void open;
+    void inVisit;
     void selectedHostKey;
     pickedPlace = '';
     pickedVMSize = null;
@@ -476,7 +482,7 @@
   $effect(() => {
     void selectedHostKey;
     const host = untrack(() => selectedHost);
-    if (!open) return;
+    if (!inVisit) return;
     // A folder belongs to one machine, so opening this or picking another node starts over.
     untrack(() => {
       ownFolder = false;
@@ -665,11 +671,16 @@
   });
 
   // Seeded from the default of the node the session will be created on, whenever the agent or the node
-  // changes.
+  // changes. A re-read for the same two in one visit, such as the one after adding an API key, keeps the
+  // mode you picked.
   let loginMode = $state<LoginMode>('shared');
   let loginSetup = $state<SharedLoginStatus | null>(null);
+  let loginSeededFor = '';
   $effect(() => {
-    selectedHostKey;
+    if (!inVisit) loginSeededFor = '';
+  });
+  $effect(() => {
+    const seedFor = `${agent} ${selectedHostKey}`;
     const host = untrack(() => selectedHost);
     const currentAgent = agent;
     loginSetup = null;
@@ -681,7 +692,9 @@
         // A node picked since then has its own answer coming.
         if (ac.signal.aborted) return;
         loginSetup = status;
+        if (loginSeededFor === seedFor) return;
         loginMode = status.default_login_mode;
+        loginSeededFor = seedFor;
       })
       .catch(() => {});
     return () => ac.abort();
@@ -694,6 +707,7 @@
     loginSetup && llmProxyChecked && selectedAgent
       ? loginChoices(selectedAgent, loginPlace, {
           proxyUrl: llmProxyUrl,
+          sharedLoginDetail: loginSetup.shared_login_detail,
           apiKeyProvider: loginSetup.api_key_provider,
           hasApiKey: loginSetup.has_api_key,
           apiKeyEnding: loginSetup.api_key_ending,
@@ -1125,6 +1139,10 @@
             value={pickedLogin}
             defaultMode={loginSetup?.default_login_mode}
             onpick={(mode) => (loginMode = mode)}
+            onaddkey={() => {
+              isAwayAddingKey = true;
+              open = false;
+            }}
           />
         {/if}
 
