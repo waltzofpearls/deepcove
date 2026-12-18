@@ -20,7 +20,14 @@ export type LoginPlace = 'session_vm' | 'workspace_vm' | 'no_sandbox';
 export function loginChoices(
   agent: Pick<Agent, 'login_modes' | 'login_hint' | 'shared_login_label' | 'shared_login_detail'>,
   place: LoginPlace,
-  setup: { proxyUrl: string; apiKeyProvider?: string; hasApiKey: boolean; apiKeyEnding: string },
+  setup: {
+    proxyUrl: string;
+    // What the node says its shared login holds, for an agent that shares more than one account.
+    sharedLoginDetail?: string;
+    apiKeyProvider?: string;
+    hasApiKey: boolean;
+    apiKeyEnding: string;
+  },
 ): LoginChoice[] {
   const choices: LoginChoice[] = [];
   const allows = (mode: LoginMode) => agent.login_modes.includes(mode);
@@ -44,7 +51,10 @@ export function loginChoices(
       choices.push({
         mode: 'shared',
         label: agent.shared_login_label ?? 'My shared login',
-        detail: agent.shared_login_detail ?? 'Log in once, and every session that shares uses it.',
+        detail:
+          setup.sharedLoginDetail ??
+          agent.shared_login_detail ??
+          'Log in once, and every session that shares uses it.',
       });
     }
     if (allows('in_session')) {
@@ -55,7 +65,11 @@ export function loginChoices(
               label: 'The login on this machine',
               detail: 'Whatever this machine is already logged in as.',
             }
-          : { mode: 'in_session', label: 'Its own login', detail: agent.login_hint },
+          : {
+              mode: 'in_session',
+              label: 'Its own login',
+              detail: `For this session only. ${agent.login_hint}`,
+            },
       );
     }
   }
@@ -80,16 +94,40 @@ export function loginChoices(
   return choices;
 }
 
+// The words in a choice's line that lead to where API keys are added.
+const addKeyWords = 'Add an API key in Settings';
+
+// withAddKeyLink splits a choice's line around those words, so the picker can make them a link. It is
+// null for a line without them.
+export function withAddKeyLink(
+  detail: string,
+): { before: string; link: string; after: string } | null {
+  const at = detail.indexOf(addKeyWords);
+  if (at < 0) return null;
+  return {
+    before: detail.slice(0, at),
+    link: addKeyWords,
+    after: detail.slice(at + addKeyWords.length),
+  };
+}
+
 // savedApiKey names the key a node holds for the agent's provider.
 export function savedApiKey(setup: { apiKeyProvider?: string; apiKeyEnding: string }): string {
   const key = `The ${setup.apiKeyProvider ?? 'API'} key on this node`;
   return setup.apiKeyEnding ? `${key}, ending ${setup.apiKeyEnding}.` : `${key}.`;
 }
 
-// changesAgentEnv mirrors the Go rule: moving to or from a mode the host routes restarts the agent.
-export function changesAgentEnv(from: LoginMode, to: LoginMode): boolean {
-  const routed = (mode: LoginMode) => mode === 'api_key' || mode === 'llm_proxy';
-  return from !== to && (routed(from) || routed(to));
+// changesAgentEnv mirrors the Go rule: moving to or from a mode the agent reads at start restarts it.
+export function changesAgentEnv(
+  agent: Pick<Agent, 'shared_login_set_at_start'> | null,
+  from: LoginMode,
+  to: LoginMode,
+): boolean {
+  const setAtStart = (mode: LoginMode) =>
+    mode === 'api_key' ||
+    mode === 'llm_proxy' ||
+    (mode === 'shared' && !!agent?.shared_login_set_at_start);
+  return from !== to && (setAtStart(from) || setAtStart(to));
 }
 
 // loginFallsBack says whether a mode is unusable among choices, so the session gets its own login instead.

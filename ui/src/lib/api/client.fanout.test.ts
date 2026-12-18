@@ -61,3 +61,15 @@ describe('listSessionsAcrossNodes', () => {
     expect(out.self).toBeUndefined();
   });
 });
+
+describe('listAgents', () => {
+  it('asks the node it is given, and this node when given none', async () => {
+    responses.set('a.ts', [{ name: 'pi', shared_login_set_at_start: true }]);
+    responses.set('', [{ name: 'pi' }]);
+
+    await expect(api.listAgents(node('a'))).resolves.toEqual([
+      { name: 'pi', shared_login_set_at_start: true },
+    ]);
+    await expect(api.listAgents()).resolves.toEqual([{ name: 'pi' }]);
+  });
+});

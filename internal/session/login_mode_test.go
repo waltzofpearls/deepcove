@@ -108,19 +108,26 @@ func TestService_loginModeOrDefault(t *testing.T) {
 
 func TestChangesAgentEnv(t *testing.T) {
 	cases := []struct {
+		agent    string
 		from, to LoginMode
 		want     bool
 	}{
-		{LoginShared, LoginInSession, false},
-		{LoginInSession, LoginShared, false},
-		{LoginShared, LoginWithAPIKey, true},
-		{LoginWithLLMProxy, LoginShared, true},
-		{LoginWithAPIKey, LoginWithLLMProxy, true},
-		{LoginWithAPIKey, LoginWithAPIKey, false},
+		{"claude", LoginShared, LoginInSession, false},
+		{"claude", LoginInSession, LoginShared, false},
+		{"claude", LoginShared, LoginWithAPIKey, true},
+		{"claude", LoginWithLLMProxy, LoginShared, true},
+		{"claude", LoginWithAPIKey, LoginWithLLMProxy, true},
+		{"claude", LoginWithAPIKey, LoginWithAPIKey, false},
+		// Pi gets the stand-ins for the node's keys when it starts, so sharing is read at start too.
+		{"pi", LoginShared, LoginInSession, true},
+		{"pi", LoginInSession, LoginShared, true},
+		{"pi", LoginInSession, LoginWithLLMProxy, true},
+		{"pi", LoginShared, LoginShared, false},
+		{"pi", LoginInSession, LoginInSession, false},
 	}
 	for _, tc := range cases {
-		if got := changesAgentEnv(tc.from, tc.to); got != tc.want {
-			t.Errorf("changesAgentEnv(%s, %s) = %v, want %v", tc.from, tc.to, got, tc.want)
+		if got := changesAgentEnv(agents[tc.agent], tc.from, tc.to); got != tc.want {
+			t.Errorf("changesAgentEnv(%s, %s, %s) = %v, want %v", tc.agent, tc.from, tc.to, got, tc.want)
 		}
 	}
 }
@@ -212,6 +219,95 @@ func TestService_APIKeyFor(t *testing.T) {
 			}
 			if got.Key != "" && got.Provider != llmproxy.Anthropic {
 				t.Errorf("APIKeyFor sends the key to %+v, want Anthropic", got.Provider)
+			}
+		})
+	}
+}
+
+func TestService_ProxiedKeyFor(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, database := newTestService(t)
+	keepAPIKey(t, svc, database, llmproxy.Anthropic, "sk-ant-1234")
+	pi, err := svc.Create(ctx, CreateRequest{Agent: "pi"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	claude, err := svc.Create(ctx, CreateRequest{Agent: "claude"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	cases := []struct {
+		name      string
+		session   *Session
+		mode      LoginMode
+		sandboxID sandbox.ID
+		host      string
+		want      string
+		wantErr   bool
+	}{
+		{name: "a Pi session that shares gets the node's key", session: pi, mode: LoginShared, host: "api.anthropic.com", want: "sk-ant-1234"},
+		{name: "a provider the node keeps no key for", session: pi, mode: LoginShared, host: "api.openai.com"},
+		{name: "a Pi session on its own login is refused", session: pi, mode: LoginInSession, host: "api.anthropic.com", wantErr: true},
+		{name: "a Pi session on the LLM proxy is refused", session: pi, mode: LoginWithLLMProxy, host: "api.anthropic.com", wantErr: true},
+		{name: "another VM naming this session is refused", session: pi, mode: LoginShared, sandboxID: "another-vm", host: "api.anthropic.com", wantErr: true},
+		{name: "a provider Pi has no key variable for is refused", session: pi, mode: LoginShared, host: "generativelanguage.googleapis.com", wantErr: true},
+		{name: "an agent that takes its key another way is refused", session: claude, mode: LoginShared, host: "api.anthropic.com", wantErr: true},
+		{name: "a session that is not there is refused", session: &Session{ID: "gone"}, mode: LoginShared, host: "api.anthropic.com", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.session.SandboxID != "" {
+				if err := svc.repo.UpdateLoginMode(ctx, placeholderOwner, tc.session.ID, tc.mode, time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sandboxID := tc.sandboxID
+			if sandboxID == "" {
+				sandboxID = sandbox.ID(tc.session.SandboxID)
+			}
+			got, err := svc.ProxiedKeyFor(sandboxID, tc.session.ID, tc.host)
+			if (err != nil) != tc.wantErr || got != tc.want {
+				t.Errorf("ProxiedKeyFor = %q, %v; want %q, an error: %v", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestService_ProxiedKeyFor_OnTheWorkspaceVM(t *testing.T) {
+	cases := []struct {
+		name string
+		// nodeDefault is how the node's new Pi sessions log in, which the workspace VM's one login follows.
+		nodeDefault LoginMode
+		want        string
+		wantErr     bool
+	}{
+		{name: "the node shares its logins, so the session gets the node's key", nodeDefault: LoginShared, want: "sk-ant-1234"},
+		{name: "the node keeps its logins to each session, so the VM's own login is no way to the key", nodeDefault: LoginInSession, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			database := db.OpenForTest(t)
+			svc := newServiceWithNamedRuntime(t, database, &listerSandbox{fakeSandbox: newFakeSandbox()}, RuntimeAppleVF)
+			if _, err := svc.SaveWorkspaceVM(ctx, WorkspaceVMRequest{HostRoot: t.TempDir()}); err != nil {
+				t.Fatalf("SaveWorkspaceVM: %v", err)
+			}
+			keepAPIKey(t, svc, database, llmproxy.Anthropic, "sk-ant-1234")
+			svc.sharedLoginStore = NewSharedLoginStore(database, testSealKey(t))
+			if err := svc.sharedLoginStore.SetDefaultLoginMode("pi", tc.nodeDefault); err != nil {
+				t.Fatal(err)
+			}
+			sess, err := svc.Create(ctx, CreateRequest{Agent: "pi", Name: "on-the-workspace", OnWorkspaceVM: true, LoginMode: LoginShared})
+			if err != nil {
+				t.Fatalf("Create on the workspace vm: %v", err)
+			}
+			got, err := svc.ProxiedKeyFor(sandbox.ID(sess.SandboxID), sess.ID, "api.anthropic.com")
+			if (err != nil) != tc.wantErr || got != tc.want {
+				t.Errorf("ProxiedKeyFor = %q, %v; want %q, an error: %v", got, err, tc.want, tc.wantErr)
+			}
+			env := svc.proxiedKeyEnv(sess, agents["pi"])
+			if hasStandIns := len(env) > 0; hasStandIns == tc.wantErr {
+				t.Errorf("proxiedKeyEnv = %v, want stand-ins: %v", env, !tc.wantErr)
 			}
 		})
 	}

@@ -155,7 +155,7 @@ func (deps runtimeDeps) vmDriver(name string, backend vm.Backend, kernel, guestI
 		deps.logger.Warn("no key proxy, so no VM can use API keys kept on this node", "err", err)
 	}
 	return vm.NewDriver(backend, kernel.path, guestInit.path, deps.cfg.DataDir,
-		vm.WithKeyProxy(keyProxy),
+		vm.WithKeyProxy(keyProxy, deps.svc.ProxiedKeyFor),
 		vm.WithLogger(deps.logger),
 		vm.WithShareRoots(deps.shareRoots),
 		vm.WithNetworkAllow(deps.cfg.AllowSandboxHosts...),

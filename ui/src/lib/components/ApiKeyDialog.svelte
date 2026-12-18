@@ -97,6 +97,10 @@
         <p class="text-xs text-muted-foreground">
           It is kept on this node. {agentNames(provider.used_by)} sessions here can use it, and the key
           itself never enters a session.
+          {#if !provider.has_key && provider.read_at_start?.length}
+            A {agentNames(provider.read_at_start)} session that is already running uses it once it is
+            stopped and started.
+          {/if}
         </p>
       </div>
       {#if error}<p class="text-xs text-destructive">{error}</p>{/if}

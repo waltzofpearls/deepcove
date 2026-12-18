@@ -132,6 +132,8 @@ export interface ProviderKey {
   key_example: string;
   // The agents whose sessions can log in with the key.
   used_by: string[];
+  // The ones among them that only find a first key when they start. Missing from an earlier version.
+  read_at_start?: string[];
   has_key: boolean;
   // The saved key's last four characters, empty when it is too short to spare them.
   key_ending: string;
@@ -142,6 +144,8 @@ export interface SharedLoginStatus {
   logged_in: boolean;
   // How new sessions on this node log in, unless the user picks otherwise when creating one.
   default_login_mode: LoginMode;
+  // What the shared login holds on this node, for an agent that shares more than one account.
+  shared_login_detail?: string;
   // The provider whose key the agent logs in with. Missing from a node on an earlier version.
   api_key_provider?: string;
   has_api_key: boolean;
@@ -257,6 +261,8 @@ export interface Agent {
   // shared login is not one account.
   shared_login_label?: string;
   shared_login_detail?: string;
+  // The shared login changes what the agent is started with, so switching to or from it restarts it.
+  shared_login_set_at_start?: boolean;
   sandboxed: SandboxedAgent;
 }
 

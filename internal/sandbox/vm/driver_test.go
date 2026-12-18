@@ -718,3 +718,22 @@ func TestDriver_hostPorts(t *testing.T) {
 		})
 	}
 }
+
+func TestDriver_proxiedKeysOn(t *testing.T) {
+	var asked []string
+	driver := &Driver{proxiedKeyFor: func(sandboxID sandbox.ID, sessionID, host string) (string, error) {
+		asked = append(asked, string(sandboxID), sessionID, host)
+		return "the-key", nil
+	}}
+	keyFor := driver.proxiedKeysOn("vm-1")
+	key, err := keyFor("s1", keyproxy.Provider{Name: "Anthropic", Host: "api.anthropic.com"})
+	if err != nil || key != "the-key" {
+		t.Errorf("the key = %q, %v; want the one the lookup gave", key, err)
+	}
+	if want := []string{"vm-1", "s1", "api.anthropic.com"}; !slices.Equal(asked, want) {
+		t.Errorf("the lookup was asked for %v, want %v: the VM, the session and the provider's host", asked, want)
+	}
+	if (&Driver{}).proxiedKeysOn("vm-1") != nil {
+		t.Error("a driver with no lookup gave one, want none so the proxy keeps no keys")
+	}
+}

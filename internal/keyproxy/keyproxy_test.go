@@ -1,10 +1,12 @@
 package keyproxy
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -13,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -138,7 +141,7 @@ func TestProxy_Serve(t *testing.T) {
 		{
 			name: "a session the host keeps no key for is told so, and nothing reaches the provider",
 			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("another-session"),
-			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key for this session",
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "No Anthropic key on this node. Add one in deepcove Settings, API keys, then send this again.",
 		},
 		{
 			name: "a key that cannot be read is told to the agent",
@@ -151,7 +154,7 @@ func TestProxy_Serve(t *testing.T) {
 		{
 			name: "a proxy given no keys keeps none",
 			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"), noKeys: true,
-			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key",
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "No Anthropic key on this node.",
 		},
 	}
 	for _, tc := range cases {
@@ -222,25 +225,62 @@ func TestProxy_Serve_RefusesANameThatIsNoProvider(t *testing.T) {
 }
 
 func TestProxy_Serve_StreamsTheResponse(t *testing.T) {
-	release := make(chan struct{})
-	tp := newTestProxy(t, nil, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("first\n"))
-		w.(http.Flusher).Flush()
-		<-release
-		_, _ = w.Write([]byte("second\n"))
-	})
-	defer close(release)
-	req, _ := http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", strings.NewReader("{}"))
-	req.Header.Set("X-Api-Key", "the-agents-own-key")
-	resp, err := tp.client(t).Do(req)
-	if err != nil {
-		t.Fatalf("request: %v", err)
+	const events = 200
+	cases := []struct {
+		name string
+		// sent is what the agent puts in X-Api-Key, and wantKey what the provider gets there.
+		sent, wantKey string
+	}{
+		{name: "to an agent with its own key", sent: "the-agents-own-key", wantKey: "the-agents-own-key"},
+		{name: "to an agent with a stand-in", sent: llmproxy.AuthToken("s1"), wantKey: "kept-key"},
 	}
-	defer func() { _ = resp.Body.Close() }()
-	// The provider has not finished, so this only arrives if nothing on the way holds it back.
-	first := make([]byte, len("first\n"))
-	if _, err := io.ReadFull(resp.Body, first); err != nil || string(first) != "first\n" {
-		t.Errorf("the first part = %q, %v; want it before the provider is done", first, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// The provider sends one event, waits, then sends the rest, as a model does while it writes.
+			var release sync.Once
+			waiting := make(chan struct{})
+			sendTheRest := func() {
+				release.Do(func() {
+					close(waiting)
+				})
+			}
+			defer sendTheRest()
+			keyFor := func(string, Provider) (string, error) {
+				return "kept-key", nil
+			}
+			tp := newTestProxy(t, keyFor, func(w http.ResponseWriter, _ *http.Request) {
+				for event := range events {
+					_, _ = fmt.Fprintf(w, "data: event %d\n\n", event)
+					w.(http.Flusher).Flush()
+					if event == 0 {
+						<-waiting
+					}
+				}
+			})
+			req, _ := http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", strings.NewReader("{}"))
+			req.Header.Set("X-Api-Key", tc.sent)
+			resp, err := tp.client(t).Do(req)
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			// The provider has not finished, so this only arrives if nothing on the way holds it back.
+			stream := bufio.NewReader(resp.Body)
+			if first, err := stream.ReadString('\n'); err != nil || first != "data: event 0\n" {
+				t.Fatalf("the first event = %q, %v; want it before the provider is done", first, err)
+			}
+			sendTheRest()
+			rest, err := io.ReadAll(stream)
+			if err != nil {
+				t.Fatalf("the rest of the stream: %v", err)
+			}
+			if got := strings.Count(string(rest), "data: event "); got != events-1 || !strings.HasSuffix(string(rest), fmt.Sprintf("data: event %d\n\n", events-1)) {
+				t.Errorf("the rest held %d events and ended %q, want %d ending with the last one", got, rest[max(0, len(rest)-20):], events-1)
+			}
+			if len(tp.seen) != 1 || tp.seen[0].apiKey != tc.wantKey {
+				t.Errorf("the provider got %+v, want one request with the key %q", tp.seen, tc.wantKey)
+			}
+		})
 	}
 }
 

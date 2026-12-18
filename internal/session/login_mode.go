@@ -88,17 +88,20 @@ func (s *Service) loginModeChangeable(sess *Session, mode LoginMode) error {
 }
 
 // changesAgentEnv says whether a change needs the agent restarted. Shared and its own login differ only
-// in files the guest manages.
-func changesAgentEnv(from, to LoginMode) bool {
-	routed := func(mode LoginMode) bool { return mode == LoginWithAPIKey || mode == LoginWithLLMProxy }
-	return from != to && (routed(from) || routed(to))
+// in files the guest manages, but for an agent with proxied keys, which gets their stand-ins at start.
+func changesAgentEnv(agent AgentSpec, from, to LoginMode) bool {
+	setAtStart := func(mode LoginMode) bool {
+		return mode == LoginWithAPIKey || mode == LoginWithLLMProxy ||
+			(mode == LoginShared && len(agent.API.ProxiedKeys) > 0)
+	}
+	return from != to && (setAtStart(from) || setAtStart(to))
 }
 
 // loginModeChangeTimeout bounds one change, including the wait for the shared login.
 const loginModeChangeTimeout = time.Minute
 
-// SetLoginMode changes how one session logs in. A change to or from the API key or the LLM proxy
-// restarts the agent.
+// SetLoginMode changes how one session logs in. A change the agent only reads when it starts restarts
+// the agent: see changesAgentEnv.
 func (s *Service) SetLoginMode(ctx context.Context, id string, mode LoginMode) (*Session, error) {
 	// Held for the whole change, so nothing starts the agent between its stop and its start.
 	unlock, err := s.lockAgent(ctx, id)
@@ -124,7 +127,11 @@ func (s *Service) SetLoginMode(ctx context.Context, id string, mode LoginMode) (
 		return nil, err
 	}
 	sess.LoginMode = mode
-	if sess.Status != StatusRunning || !changesAgentEnv(previous, mode) {
+	agent, err := resolveAgent(sess.Agent)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Status != StatusRunning || !changesAgentEnv(agent, previous, mode) {
 		return sess, nil
 	}
 	// The row has to match the running agent, so a change that does not take goes back.
@@ -175,6 +182,19 @@ func (s *Service) sharesLogin(agent, sessionID string) (bool, error) {
 	return sess.LoginMode == LoginShared, nil
 }
 
+// sharesNodeLogins says whether a session uses the logins and the API keys this node shares. A session on
+// the workspace VM says it shares when it uses that VM's one login, which the node shares with the VM
+// only when that is the node's default.
+func (s *Service) sharesNodeLogins(sess *Session) (bool, error) {
+	if sess.LoginMode != LoginShared {
+		return false, nil
+	}
+	if !sess.OnWorkspaceVM || s.sharedLoginStore == nil {
+		return true, nil
+	}
+	return s.sharesLogin(sess.Agent, workspaceVMHomeDiskID)
+}
+
 // APIKeyFor is the key the host adds to requests from session sessionID on VM sandboxID, with the
 // provider of that session's agent. The key is empty when that session does not use one. A session on
 // another VM is refused, so no VM can spend the key.
@@ -187,6 +207,37 @@ func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.AP
 		return llmproxy.APIKey{}, fmt.Errorf("session %s does not run on this VM", sessionID)
 	}
 	return s.apiKeyForSession(sess)
+}
+
+// ProxiedKeyFor is the key the key proxy puts on a request from session sessionID on VM sandboxID to the
+// provider at host. It is empty when the node keeps no key for that provider. A session on another VM,
+// one that does not share the node's logins, and an agent that does not use that provider this way are
+// all refused, so a stand-in is worth nothing outside the VM its session runs on. Inside that VM
+// anything can use it: a VM is one zone of trust.
+func (s *Service) ProxiedKeyFor(sandboxID sandbox.ID, sessionID, host string) (string, error) {
+	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if sess.SandboxID != string(sandboxID) {
+		return "", fmt.Errorf("session %s does not run on this VM", sessionID)
+	}
+	shares, err := s.sharesNodeLogins(sess)
+	if err != nil {
+		return "", err
+	}
+	if !shares {
+		return "", fmt.Errorf("session %s does not use the logins this node shares", sessionID)
+	}
+	agent, err := resolveAgent(sess.Agent)
+	if err != nil {
+		return "", err
+	}
+	proxied, ok := agent.API.proxiedKeyFor(host)
+	if !ok || s.apiKeys == nil {
+		return "", fmt.Errorf("%s does not use a key this node keeps for %s", agent.DisplayName, host)
+	}
+	return s.apiKeys.apiKey(proxied.Provider.ID)
 }
 
 // APIKeyForSessionWithoutSandbox is the key the host adds to requests from a session with no sandbox,

@@ -98,10 +98,17 @@
       soleRemoteNode?.hostname ??
       'this node',
   );
+  // A visit lasts while this is open, and through a trip to add an API key, which closes it. What you
+  // picked and typed lasts a visit, so that trip brings you back to the form as you left it.
+  let isAwayAddingKey = $state(false);
+  const inVisit = $derived(open || isAwayAddingKey);
+  $effect(() => {
+    if (open) isAwayAddingKey = false;
+  });
   // How your newest session runs, on any node. A new session starts from it, so nothing is stored. Read
   // once a visit, so a session made elsewhere meanwhile can't change what you left untouched here.
   const lastPick = $derived(
-    open && !sessions.loading ? untrack(() => findLastPick(sessions.list)) : null,
+    inVisit && !sessions.loading ? untrack(() => findLastPick(sessions.list)) : null,
   );
   // The last pick applies only on its own node. No node on it means this one.
   const isOnLastPickNode = $derived(
@@ -193,9 +200,8 @@
       nodeId = lastNode?.stable_node_id ?? defaultNodeId(hostNodes);
     });
   });
-  // A pick made yourself lasts this visit only.
   $effect(() => {
-    if (open) return;
+    if (inVisit) return;
     isAgentPicked = false;
     isNodePicked = false;
   });
@@ -244,7 +250,7 @@
   // from that node's last pick or default. Not on a re-read of the same node, such as the one after a
   // setup, which would drop the VM you just picked.
   $effect(() => {
-    void open;
+    void inVisit;
     void selectedHostKey;
     pickedPlace = '';
     pickedVMSize = null;
@@ -476,7 +482,7 @@
   $effect(() => {
     void selectedHostKey;
     const host = untrack(() => selectedHost);
-    if (!open) return;
+    if (!inVisit) return;
     // A folder belongs to one machine, so opening this or picking another node starts over.
     untrack(() => {
       ownFolder = false;
@@ -508,11 +514,11 @@
     };
   });
 
-  // Pre-fill the Name field with a generated suggestion on open and when the agent
+  // Pre-fill the Name field with a generated suggestion at the start of a visit and when the agent
   // changes, but never clobber a name the user has typed (only overwrite when the
   // field is empty or still shows the previous suggestion).
   $effect(() => {
-    if (!open) return;
+    if (!inVisit) return;
     const a = agent;
     api
       .suggestName(a)
@@ -665,11 +671,16 @@
   });
 
   // Seeded from the default of the node the session will be created on, whenever the agent or the node
-  // changes.
+  // changes. A re-read for the same two in one visit, such as the one after adding an API key, keeps the
+  // mode you picked.
   let loginMode = $state<LoginMode>('shared');
   let loginSetup = $state<SharedLoginStatus | null>(null);
+  let loginSeededFor = '';
   $effect(() => {
-    selectedHostKey;
+    if (!inVisit) loginSeededFor = '';
+  });
+  $effect(() => {
+    const seedFor = `${agent} ${selectedHostKey}`;
     const host = untrack(() => selectedHost);
     const currentAgent = agent;
     loginSetup = null;
@@ -681,7 +692,9 @@
         // A node picked since then has its own answer coming.
         if (ac.signal.aborted) return;
         loginSetup = status;
+        if (loginSeededFor === seedFor) return;
         loginMode = status.default_login_mode;
+        loginSeededFor = seedFor;
       })
       .catch(() => {});
     return () => ac.abort();
@@ -694,6 +707,7 @@
     loginSetup && llmProxyChecked && selectedAgent
       ? loginChoices(selectedAgent, loginPlace, {
           proxyUrl: llmProxyUrl,
+          sharedLoginDetail: loginSetup.shared_login_detail,
           apiKeyProvider: loginSetup.api_key_provider,
           hasApiKey: loginSetup.has_api_key,
           apiKeyEnding: loginSetup.api_key_ending,
@@ -1125,6 +1139,10 @@
             value={pickedLogin}
             defaultMode={loginSetup?.default_login_mode}
             onpick={(mode) => (loginMode = mode)}
+            onaddkey={() => {
+              isAwayAddingKey = true;
+              open = false;
+            }}
           />
         {/if}
 

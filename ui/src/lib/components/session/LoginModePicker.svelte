@@ -1,7 +1,8 @@
 <script lang="ts">
   // How a session logs in, as one choice since the ways rule each other out.
   import type { LoginMode } from '$lib/api/types';
-  import type { LoginChoice } from '$lib/util/loginMode';
+  import { opensInNewTab } from '$lib/util/links';
+  import { withAddKeyLink, type LoginChoice } from '$lib/util/loginMode';
 
   let {
     choices,
@@ -9,6 +10,7 @@
     defaultMode,
     disabled = false,
     onpick,
+    onaddkey,
   }: {
     choices: LoginChoice[];
     value: LoginMode;
@@ -16,9 +18,15 @@
     defaultMode?: LoginMode;
     disabled?: boolean;
     onpick: (mode: LoginMode) => void;
+    // onaddkey runs when the link to the API keys takes this page there, so a dialog can close itself.
+    onaddkey?: () => void;
   } = $props();
 
   const picked = $derived(choices.find((choice) => choice.mode === value));
+
+  function leaveToAddKey(e: MouseEvent) {
+    if (!opensInNewTab(e)) onaddkey?.();
+  }
 </script>
 
 <fieldset class="space-y-2" {disabled}>
@@ -58,6 +66,15 @@
     {/each}
   </div>
   {#if picked?.detail}
-    <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{picked.detail}</p>
+    {@const linked = withAddKeyLink(picked.detail)}
+    <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+      {#if linked}
+        <!-- On one line: a line break after the link would show as a space before the comma. -->
+        <!-- prettier-ignore -->
+        <span>{linked.before}<a href="/settings#api-keys" class="underline" onclick={leaveToAddKey}>{linked.link}</a>{linked.after}</span>
+      {:else}
+        {picked.detail}
+      {/if}
+    </p>
   {/if}
 </fieldset>
