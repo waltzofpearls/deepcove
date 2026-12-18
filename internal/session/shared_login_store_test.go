@@ -10,7 +10,7 @@ import (
 )
 
 func TestSharedLoginStore_RoundTrip(t *testing.T) {
-	store := NewSharedLoginStore(db.OpenForTest(t))
+	store := NewSharedLoginStore(db.OpenForTest(t), testSealKey(t))
 
 	if _, ok, err := store.Load("claude"); err != nil || ok {
 		t.Fatalf("Load before any save = ok %v, err %v; want none", ok, err)
@@ -34,7 +34,7 @@ func TestSharedLoginStore_RoundTrip(t *testing.T) {
 }
 
 func TestSharedLoginStore_OtherAccountsRoundTrip(t *testing.T) {
-	store := NewSharedLoginStore(db.OpenForTest(t))
+	store := NewSharedLoginStore(db.OpenForTest(t), testSealKey(t))
 
 	if others, err := store.LoadOtherAccounts("claude"); err != nil || others.Waiting != nil || others.Kept != nil {
 		t.Fatalf("LoadOtherAccounts before any save = %+v, %v; want empty", others, err)

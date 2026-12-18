@@ -52,9 +52,10 @@ The longer forms work too: `deepcove session claude`, `deepcove session connect`
 
 ## Settings and repair
 
-| Command                         | What it does                                                  |
-| ------------------------------- | ------------------------------------------------------------- |
-| `deepcove config list`          | Lists the [settings](/reference/settings/) this machine keeps |
-| `deepcove config set KEY=VALUE` | Stores a setting. `config unset KEY` removes it               |
-| `deepcove db check`             | Checks the local database. Stop deepcove first                |
-| `deepcove db repair`            | Repairs the local database. Stop deepcove first               |
+| Command                         | What it does                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `deepcove config list`          | Lists the [settings](/reference/settings/) this machine keeps                     |
+| `deepcove config set KEY=VALUE` | Stores a setting. `config unset KEY` removes it                                   |
+| `deepcove db check`             | Checks the local database. Stop deepcove first                                    |
+| `deepcove db repair`            | Repairs the local database. Stop deepcove first                                   |
+| `deepcove db rebuild`           | Rewrites the database file, so it holds no old copy of a key. Stop deepcove first |

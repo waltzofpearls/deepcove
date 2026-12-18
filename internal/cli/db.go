@@ -8,16 +8,18 @@ import (
 
 	"github.com/waltzofpearls/deepcove/internal/config"
 	"github.com/waltzofpearls/deepcove/internal/db"
+	"github.com/waltzofpearls/deepcove/internal/sealed"
+	"github.com/waltzofpearls/deepcove/internal/session"
 )
 
-// cmdDB handles `deepcove db`. Only one thing lives here: putting a database right again when an index
-// has stopped seeing rows that are still there.
+// cmdDB handles `deepcove db`: putting a database right again when an index has stopped seeing rows
+// that are still there, and rebuilding its file so it holds no old bytes of a key or a login.
 func cmdDB(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: deepcove db <check|repair>")
+		return fmt.Errorf("usage: deepcove db <check|repair|rebuild>")
 	}
 	if args[0] == "help" || hasHelpArg(args) {
-		fmt.Println("usage: deepcove db <check|repair>, with deepcove stopped")
+		fmt.Println("usage: deepcove db <check|repair|rebuild>, with deepcove stopped")
 		return nil
 	}
 	switch args[0] {
@@ -25,8 +27,10 @@ func cmdDB(ctx context.Context, args []string) error {
 		return runOnDatabase(ctx, checkDatabase)
 	case "repair":
 		return runOnDatabase(ctx, repairDatabase)
+	case "rebuild":
+		return rebuildDatabase(ctx)
 	default:
-		return fmt.Errorf("unknown command %q: deepcove db <check|repair>", args[0])
+		return fmt.Errorf("unknown command %q: deepcove db <check|repair|rebuild>", args[0])
 	}
 }
 
@@ -50,6 +54,57 @@ func runOnDatabase(ctx context.Context, run func(context.Context, *sql.DB) error
 		return fmt.Errorf("%w: start deepcove once and it builds one", db.ErrNotSetUp)
 	}
 	return run(ctx, database)
+}
+
+// rebuildDatabase rebuilds the database file, which is what removes the old bytes of a key or a login an
+// earlier version kept in the clear.
+func rebuildDatabase(ctx context.Context) error {
+	cfg, err := config.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if err := sealBeforeRebuild(ctx, cfg.DataDir); err != nil {
+		// Sealing stops on an index that lost a row. A rebuilt file has fresh indexes, so it is rebuilt
+		// first and sealed after, and then rebuilt once more to drop the bytes the sealing left.
+		if rebuildErr := db.Rebuild(ctx, cfg.DataDir); rebuildErr != nil {
+			return errors.Join(err, rebuildErr)
+		}
+		if err := sealBeforeRebuild(ctx, cfg.DataDir); err != nil {
+			return err
+		}
+	}
+	if err := db.Rebuild(ctx, cfg.DataDir); err != nil {
+		return err
+	}
+	fmt.Println("the database was rebuilt and checked against the original, and the original is deleted")
+	return nil
+}
+
+// sealBeforeRebuild brings the database to where a start would: migrated, then every secret sealed. A
+// rebuild of rows still in the clear would only copy them, and a row sealed before a migration moved it
+// could never be opened again.
+func sealBeforeRebuild(ctx context.Context, dataDir string) error {
+	database, err := db.Open(dataDir)
+	if err != nil {
+		return fmt.Errorf("db: %w (stop deepcove first, it holds the database)", err)
+	}
+	defer func() { _ = database.Close() }()
+	ready, err := db.SetUp(ctx, database)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		return fmt.Errorf("%w: start deepcove once and it builds one", db.ErrNotSetUp)
+	}
+	if err := db.Migrate(database); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	sealKey, err := sealed.LoadOrCreateKey(dataDir)
+	if err != nil {
+		return err
+	}
+	_, _, err = session.SealStoredSecrets(database, sealKey)
+	return err
 }
 
 func checkDatabase(ctx context.Context, database *sql.DB) error {

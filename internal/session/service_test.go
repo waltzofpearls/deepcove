@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/waltzofpearls/deepcove/internal/db"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
+	"github.com/waltzofpearls/deepcove/internal/sealed"
 )
 
 // newTestService spins up a Service backed by an in-memory DuckDB
@@ -26,6 +28,16 @@ func newTestService(t *testing.T) (*Service, *fakeSandbox, string, *sql.DB) {
 	dataDir := t.TempDir()
 	svc := newServiceWithRuntime(t, database, fake)
 	return svc, fake, dataDir, database
+}
+
+// testSealKey is the same key on every call, so two stores a test builds over one database agree.
+func testSealKey(t *testing.T) *sealed.Key {
+	t.Helper()
+	key, err := sealed.NewKey(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }
 
 // runtimeFake names the runtime most tests register: a stand-in, not a real runtime, so no production

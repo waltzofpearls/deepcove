@@ -2,62 +2,51 @@ package session
 
 import (
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 
+	"github.com/waltzofpearls/deepcove/internal/sealed"
 	"github.com/waltzofpearls/deepcove/internal/sharedlogin"
 )
 
 // SharedLoginStore keeps shared logins and login settings in the settings table. It lives here so the
 // guest init can import sharedlogin without the database.
-type SharedLoginStore struct{ db *sql.DB }
+type SharedLoginStore struct {
+	db      *sql.DB
+	sealKey *sealed.Key
+}
 
-// NewSharedLoginStore keeps shared logins in db.
-func NewSharedLoginStore(db *sql.DB) *SharedLoginStore { return &SharedLoginStore{db: db} }
+// NewSharedLoginStore keeps shared logins in db, sealed with sealKey.
+func NewSharedLoginStore(db *sql.DB, sealKey *sealed.Key) *SharedLoginStore {
+	return &SharedLoginStore{db: db, sealKey: sealKey}
+}
 
 // Load returns the shared login for agent, and false when there is none yet.
 func (s *SharedLoginStore) Load(agent string) (sharedlogin.Login, bool, error) {
-	var raw string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, sharedLoginKey(agent)).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return sharedlogin.Login{}, false, nil
-	}
+	var login sharedlogin.Login
+	found, err := loadSecret(s.db, s.sealKey, sharedLoginKey(agent), &login)
 	if err != nil {
 		return sharedlogin.Login{}, false, fmt.Errorf("session: load the shared %s login: %w", agent, err)
 	}
-	var login sharedlogin.Login
-	if err := json.Unmarshal([]byte(raw), &login); err != nil {
-		return sharedlogin.Login{}, false, fmt.Errorf("session: read the shared %s login: %w", agent, err)
-	}
-	return login, true, nil
+	return login, found, nil
 }
 
 // Save replaces the shared login for agent.
 func (s *SharedLoginStore) Save(agent string, login sharedlogin.Login) error {
-	return saveSetting(s.db, sharedLoginKey(agent), login)
+	return saveSecret(s.db, s.sealKey, sharedLoginKey(agent), login)
 }
 
 // LoadOtherAccounts returns what the host knows of other accounts, empty when none.
 func (s *SharedLoginStore) LoadOtherAccounts(agent string) (sharedlogin.OtherAccounts, error) {
-	var raw string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, otherAccountsKey(agent)).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return sharedlogin.OtherAccounts{}, nil
-	}
-	if err != nil {
-		return sharedlogin.OtherAccounts{}, fmt.Errorf("session: load other %s accounts: %w", agent, err)
-	}
 	var others sharedlogin.OtherAccounts
-	if err := json.Unmarshal([]byte(raw), &others); err != nil {
-		return sharedlogin.OtherAccounts{}, fmt.Errorf("session: read other %s accounts: %w", agent, err)
+	if _, err := loadSecret(s.db, s.sealKey, otherAccountsKey(agent), &others); err != nil {
+		return sharedlogin.OtherAccounts{}, fmt.Errorf("session: load other %s accounts: %w", agent, err)
 	}
 	return others, nil
 }
 
 // SaveOtherAccounts replaces what the host knows of other accounts.
 func (s *SharedLoginStore) SaveOtherAccounts(agent string, others sharedlogin.OtherAccounts) error {
-	return saveSetting(s.db, otherAccountsKey(agent), others)
+	return saveSecret(s.db, s.sealKey, otherAccountsKey(agent), others)
 }
 
 // DefaultLoginMode is how new sessions log in when the user does not pick. Shared until changed.

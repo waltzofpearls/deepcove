@@ -15,7 +15,7 @@ import (
 // keepAPIKey has svc keep key for provider, and no key for it when key is empty.
 func keepAPIKey(t *testing.T, svc *Service, database *sql.DB, provider llmproxy.Provider, key string) {
 	t.Helper()
-	store := NewAPIKeyStore(database)
+	store := NewAPIKeyStore(database, testSealKey(t))
 	svc.SetAPIKeys(store)
 	err := store.removeAPIKey(provider.ID)
 	if key != "" {

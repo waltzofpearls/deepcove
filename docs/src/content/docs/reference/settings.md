@@ -35,3 +35,15 @@ deepcove service restart
 The file is `env` in deepcove's data folder: `~/Library/Application Support/deepcove` on macOS, and
 `~/.config/deepcove` on Linux. Only you can read it. A variable you export in your shell wins over the
 file.
+
+## How keys and logins are kept
+
+API keys, shared logins and the LLM proxy's headers are encrypted in deepcove's database. The key that
+opens them is the file `secret-key` in the data folder, so a copy of the database alone gives none of them
+away. To move deepcove to another machine, copy the whole data folder.
+
+This does not protect them from a program that runs as you, such as a session with no isolation. It can
+read both files.
+
+If you saved a key or logged in with a version that did not encrypt them yet, the database file can still
+hold the old bytes. Stop deepcove and run `deepcove db rebuild` once to remove them.
