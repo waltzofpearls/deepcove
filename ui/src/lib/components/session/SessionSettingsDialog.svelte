@@ -145,6 +145,7 @@
           session.on_workspace_vm ? 'workspace_vm' : onThisMachine ? 'no_sandbox' : 'session_vm',
           {
             proxyUrl: llmProxyUrl,
+            sharedLoginDetail: loginSetup.shared_login_detail,
             apiKeyProvider: loginSetup.api_key_provider,
             hasApiKey: loginSetup.has_api_key,
             apiKeyEnding: loginSetup.api_key_ending,
@@ -239,7 +240,7 @@
   const loginChanged = $derived(loginMode !== session.login_mode);
   // Only a running agent restarts, and only for a change it reads at start.
   const loginSaveRestarts = $derived(
-    loginChanged && running && changesAgentEnv(session.login_mode, loginMode),
+    loginChanged && running && changesAgentEnv(agent, session.login_mode, loginMode),
   );
 
   async function saveAndRestart() {

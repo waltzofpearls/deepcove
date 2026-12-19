@@ -4,13 +4,14 @@ import {
   hasLoginSettings,
   loginChoices,
   loginFallsBack,
+  withAddKeyLink,
   type LoginPlace,
 } from './loginMode';
 import type { LoginMode } from '$lib/api/types';
 
 const claude = {
   login_modes: ['in_session', 'shared', 'api_key', 'llm_proxy'] as LoginMode[],
-  login_hint: 'Run /login in this session.',
+  login_hint: 'Run /login inside it.',
 };
 
 describe('loginChoices', () => {
@@ -116,8 +117,35 @@ describe('loginChoices', () => {
       hasApiKey: false,
       apiKeyEnding: '',
     });
-    expect(got[0].detail).toBe('Sign in with a device code.');
+    expect(got[0].detail).toBe('For this session only. Sign in with a device code.');
   });
+});
+
+describe('withAddKeyLink', () => {
+  const cases: { name: string; detail: string; want: [string, string, string] | null }[] = [
+    {
+      name: 'the line for a node with nothing set up',
+      detail:
+        'Nothing is set up on this node yet. Add an API key in Settings, or run /login in the session to sign in to ChatGPT.',
+      want: [
+        'Nothing is set up on this node yet. ',
+        'Add an API key in Settings',
+        ', or run /login in the session to sign in to ChatGPT.',
+      ],
+    },
+    {
+      name: 'a line that does not send you to Settings',
+      detail: 'Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key.',
+      want: null,
+    },
+    { name: 'an empty line', detail: '', want: null },
+  ];
+  for (const tc of cases) {
+    it(tc.name, () => {
+      const got = withAddKeyLink(tc.detail);
+      expect(got && [got.before, got.link, got.after]).toEqual(tc.want);
+    });
+  }
 });
 
 describe('the API key choice', () => {
@@ -171,14 +199,52 @@ describe('the API key choice', () => {
 });
 
 describe('changesAgentEnv', () => {
-  const cases: [LoginMode, LoginMode, boolean][] = [
-    ['shared', 'in_session', false],
-    ['shared', 'api_key', true],
-    ['llm_proxy', 'shared', true],
-    ['api_key', 'api_key', false],
+  const pi = { shared_login_set_at_start: true };
+  const cases: [string, typeof pi | null, LoginMode, LoginMode, boolean][] = [
+    ['claude', null, 'shared', 'in_session', false],
+    ['claude', null, 'shared', 'api_key', true],
+    ['claude', null, 'llm_proxy', 'shared', true],
+    ['claude', null, 'api_key', 'api_key', false],
+    // Pi gets the stand-ins for the node's keys when it starts.
+    ['pi', pi, 'shared', 'in_session', true],
+    ['pi', pi, 'in_session', 'shared', true],
+    ['pi', pi, 'shared', 'shared', false],
+    ['pi', pi, 'in_session', 'in_session', false],
   ];
-  for (const [from, to, want] of cases) {
-    it(`${from} to ${to}`, () => expect(changesAgentEnv(from, to)).toBe(want));
+  for (const [name, agent, from, to, want] of cases) {
+    it(`${name}: ${from} to ${to}`, () => expect(changesAgentEnv(agent, from, to)).toBe(want));
+  }
+});
+
+describe('the shared login choice', () => {
+  const pi = {
+    login_modes: ['in_session', 'shared'] as LoginMode[],
+    login_hint: '',
+    shared_login_label: "Pi's shared logins",
+    shared_login_detail: 'Your API keys and ChatGPT sign in on this node.',
+  };
+  const cases: { name: string; sharedLoginDetail?: string; want: string }[] = [
+    {
+      name: 'says what the node has ready',
+      sharedLoginDetail:
+        'Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key, ChatGPT sign in.',
+      want: 'Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key, ChatGPT sign in.',
+    },
+    {
+      name: "falls back to the agent's own line for a node on an earlier version",
+      want: 'Your API keys and ChatGPT sign in on this node.',
+    },
+  ];
+  for (const tc of cases) {
+    it(tc.name, () => {
+      const got = loginChoices(pi, 'session_vm', {
+        proxyUrl: '',
+        sharedLoginDetail: tc.sharedLoginDetail,
+        hasApiKey: false,
+        apiKeyEnding: '',
+      });
+      expect(got[0]).toMatchObject({ mode: 'shared', detail: tc.want });
+    });
   }
 });
 

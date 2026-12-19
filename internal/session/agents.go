@@ -3,6 +3,7 @@ package session
 import (
 	_ "embed"
 	"fmt"
+	"net/url"
 	"sort"
 
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
@@ -68,13 +69,20 @@ type AgentSpec struct {
 	// LoginModes are the ways this agent may be logged in, safest first. Each vendor sets its own rules,
 	// so a mode is listed only after checking that vendor's terms.
 	LoginModes []LoginMode `json:"login_modes"`
-	// LoginHint says how to log in inside a session, for the login picker.
+	// LoginHint says how to log in inside a session, for the login picker, which names the session first.
 	LoginHint string `json:"login_hint"`
 	// SharedLoginLabel and SharedLoginDetail name the shared login in the picker, for an agent whose
 	// shared login is not one account.
-	SharedLoginLabel  string        `json:"shared_login_label,omitempty"`
-	SharedLoginDetail string        `json:"shared_login_detail,omitempty"`
-	Sandboxed         SandboxedSpec `json:"sandboxed"`
+	SharedLoginLabel  string `json:"shared_login_label,omitempty"`
+	SharedLoginDetail string `json:"shared_login_detail,omitempty"`
+	// SharedLoginSetAtStart says the shared login changes what the agent is started with, so a running
+	// agent restarts when a session moves to it or away from it. True for an agent with proxied keys.
+	SharedLoginSetAtStart bool `json:"shared_login_set_at_start,omitempty"`
+	// SharedAccount names the account sign in the shared login holds, and SharedLoginSetUp says how to
+	// get a first login, for an agent whose shared login is more than one account.
+	SharedAccount    string        `json:"-"`
+	SharedLoginSetUp string        `json:"-"`
+	Sandboxed        SandboxedSpec `json:"sandboxed"`
 	// Sandboxless stays on the node. It is a command to run on the machine, and the create form has
 	// nothing to show from it: it says "not installed yet" from the preflight instead.
 	Sandboxless SandboxlessSpec `json:"-"`
@@ -95,6 +103,34 @@ type AgentAPI struct {
 	// ClearEnv is every variable the agent could take an address or a credential from. All of them are
 	// cleared before each start, so a mode that is off is off whatever the machine left behind.
 	ClearEnv []string
+	// ProxiedKeys are the API keys the agent uses through the host's key proxy when a session shares the
+	// node's logins. The agent calls each provider at its real address and never holds the key.
+	ProxiedKeys []ProxiedKey
+}
+
+// ProxiedKey is one provider's API key as an agent takes it: from a variable, in which a session holds
+// a stand-in that the key proxy swaps for the key the node keeps.
+type ProxiedKey struct {
+	Provider llmproxy.Provider
+	// Env is the variable the agent reads the key from.
+	Env string
+	// StandInPrefix goes before the stand-in for an agent that tells a key from a login by how it starts.
+	StandInPrefix string
+}
+
+// standIn is what a session holds in place of the key.
+func (k ProxiedKey) standIn(sessionID string) string {
+	return k.StandInPrefix + llmproxy.AuthToken(sessionID)
+}
+
+// proxiedKeyFor is the agent's entry for the provider at host, which is how the key proxy names one.
+func (a AgentAPI) proxiedKeyFor(host string) (ProxiedKey, bool) {
+	for _, key := range a.ProxiedKeys {
+		if providerURL, err := url.Parse(key.Provider.URL); err == nil && providerURL.Host == host {
+			return key, true
+		}
+	}
+	return ProxiedKey{}, false
 }
 
 // LoginMode is one way an agent gets logged in.
@@ -141,6 +177,7 @@ type SandboxlessSpec struct {
 func allAgents() []AgentSpec {
 	out := make([]AgentSpec, 0, len(agents))
 	for _, a := range agents {
+		a.SharedLoginSetAtStart = len(a.API.ProxiedKeys) > 0
 		out = append(out, a)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -155,7 +192,7 @@ var agents = map[string]AgentSpec{
 		Name:             "claude",
 		DisplayName:      "Claude Code",
 		LoginModes:       []LoginMode{LoginInSession, LoginShared, LoginWithAPIKey, LoginWithLLMProxy},
-		LoginHint:        "Run /login in this session.",
+		LoginHint:        "Run /login inside it.",
 		AgentStateSource: AgentStateFromClaudeSessionFile,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -191,7 +228,7 @@ var agents = map[string]AgentSpec{
 		DisplayName: "Codex",
 		LoginModes:  []LoginMode{LoginInSession, LoginShared, LoginWithAPIKey, LoginWithLLMProxy},
 		// The browser login cannot reach back into a VM, so the device code is the one that works.
-		LoginHint:        "Sign in with a device code in this session.",
+		LoginHint:        "Sign in with a device code inside it.",
 		AgentStateSource: AgentStateFromEscapeSequence,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -226,9 +263,11 @@ var agents = map[string]AgentSpec{
 		// Pi logs in to model providers. The host keeps and renews the account sign ins it can, one login
 		// per provider, and a session holds no refresh token.
 		LoginModes:        []LoginMode{LoginInSession, LoginShared, LoginWithLLMProxy},
-		LoginHint:         "Run /login in this session.",
+		LoginHint:         "Run /login inside it.",
 		SharedLoginLabel:  "Pi's shared logins",
-		SharedLoginDetail: "The same logins as your other Pi sessions on this node.",
+		SharedLoginDetail: "Your API keys and ChatGPT sign in on this node.",
+		SharedAccount:     "ChatGPT sign in",
+		SharedLoginSetUp:  "Add an API key in Settings, or run /login in the session to sign in to ChatGPT.",
 		AgentStateSource:  AgentStateFromEscapeSequence,
 		Sandboxed: SandboxedSpec{
 			DefaultImage:  "alpine:3.23",
@@ -251,6 +290,12 @@ var agents = map[string]AgentSpec{
 			BaseURLEnv: "DEEPCOVE_LLM_BASE_URL",
 			TokenEnv:   "DEEPCOVE_LLM_TOKEN",
 			ClearEnv:   []string{"DEEPCOVE_LLM_BASE_URL", "DEEPCOVE_LLM_TOKEN"},
+			// The prefix is what makes Pi send an OpenAI key as a key: without it Pi takes the value for a
+			// ChatGPT sign in and shapes its requests for that.
+			ProxiedKeys: []ProxiedKey{
+				{Provider: llmproxy.Anthropic, Env: "ANTHROPIC_API_KEY"},
+				{Provider: llmproxy.OpenAI, Env: "OPENAI_API_KEY", StandInPrefix: "sk-"},
+			},
 		},
 	},
 }

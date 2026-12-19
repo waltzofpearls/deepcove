@@ -24,6 +24,9 @@ func (s *Service) SetSharedLogins(keeper *sharedlogin.Keeper, store *SharedLogin
 type sharedLoginView struct {
 	sharedlogin.Status
 	DefaultLoginMode LoginMode `json:"default_login_mode"`
+	// SharedLoginDetail says what the shared login holds on this node, for an agent that shares more
+	// than one account. Empty for the others.
+	SharedLoginDetail string `json:"shared_login_detail,omitempty"`
 	// APIKeyProvider names the provider whose key the agent logs in with, empty when it uses none.
 	APIKeyProvider string `json:"api_key_provider"`
 	HasAPIKey      bool   `json:"has_api_key"`
@@ -48,6 +51,7 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 		return sharedLoginView{}, err
 	}
 	view := sharedLoginView{Status: status, DefaultLoginMode: mode}
+	view.SharedLoginDetail = s.sharedLoginDetail(spec, status)
 	if s.apiKeys != nil && slices.Contains(spec.LoginModes, LoginWithAPIKey) {
 		key, err := s.apiKeys.apiKey(spec.API.Provider.ID)
 		if err != nil {
@@ -56,6 +60,30 @@ func (s *Service) sharedLoginViewFor(agent string) (sharedLoginView, error) {
 		view.APIKeyProvider, view.HasAPIKey, view.APIKeyEnding = spec.API.Provider.Name, key != "", apiKeyEnding(key)
 	}
 	return view, nil
+}
+
+// sharedLoginDetail says what a session that shares gets on this node, for an agent with proxied keys:
+// the keys the node keeps and the account it is logged in to, or how to set the first one up. A key that
+// cannot be read is left out, as it is when the agent starts.
+func (s *Service) sharedLoginDetail(agent AgentSpec, status sharedlogin.Status) string {
+	if len(agent.API.ProxiedKeys) == 0 || s.apiKeys == nil {
+		return ""
+	}
+	kept, err := s.proxiedKeysKept(agent)
+	if err != nil {
+		s.logger.Warn("session: could not read every API key this node keeps", "agent", agent.Name, "err", err)
+	}
+	var ready []string
+	for _, proxied := range kept {
+		ready = append(ready, proxied.Provider.Name+" key")
+	}
+	if status.LoggedIn {
+		ready = append(ready, agent.SharedAccount)
+	}
+	if len(ready) == 0 {
+		return "Nothing is set up on this node yet. " + agent.SharedLoginSetUp
+	}
+	return agent.SharedLoginDetail + " Ready now: " + strings.Join(ready, ", ") + "."
 }
 
 // sharedLoginStatus is an agent's shared login. Pi has one per provider, which are shown as one: logged

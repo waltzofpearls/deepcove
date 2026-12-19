@@ -99,6 +99,62 @@ func TestSharedLoginEndpoints(t *testing.T) {
 	}
 }
 
+func TestService_sharedLoginDetail(t *testing.T) {
+	cases := []struct {
+		name string
+		// kept are the providers the node keeps a key for.
+		kept []llmproxy.Provider
+		// unreadable is a provider whose saved key cannot be read.
+		unreadable *llmproxy.Provider
+		noKeyStore bool
+		agent      string
+		isLoggedIn bool
+		want       string
+	}{
+		{
+			name: "keys and the account", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI}, agent: "pi", isLoggedIn: true,
+			want: "Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key, OpenAI API key, ChatGPT sign in.",
+		},
+		{
+			name: "one key only", kept: []llmproxy.Provider{llmproxy.OpenAI}, agent: "pi",
+			want: "Your API keys and ChatGPT sign in on this node. Ready now: OpenAI API key.",
+		},
+		{
+			name: "the account only", agent: "pi", isLoggedIn: true,
+			want: "Your API keys and ChatGPT sign in on this node. Ready now: ChatGPT sign in.",
+		},
+		{
+			name: "nothing set up yet", agent: "pi",
+			want: "Nothing is set up on this node yet. Add an API key in Settings, or run /login in the session to sign in to ChatGPT.",
+		},
+		{name: "an agent whose shared login is one account says nothing more", kept: []llmproxy.Provider{llmproxy.Anthropic}, agent: "claude", isLoggedIn: true},
+		{name: "a node that keeps no keys says nothing more", noKeyStore: true, agent: "pi", isLoggedIn: true},
+		{
+			name: "a key that cannot be read does not hide what is ready", kept: []llmproxy.Provider{llmproxy.OpenAI},
+			unreadable: &llmproxy.Anthropic, agent: "pi", isLoggedIn: true,
+			want: "Your API keys and ChatGPT sign in on this node. Ready now: OpenAI API key, ChatGPT sign in.",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _, database := newTestService(t)
+			if !tc.noKeyStore {
+				svc.SetAPIKeys(NewAPIKeyStore(database, testSealKey(t)))
+			}
+			for _, provider := range tc.kept {
+				keepAPIKey(t, svc, database, provider, "a-key")
+			}
+			if tc.unreadable != nil {
+				keepUnreadableAPIKey(t, database, *tc.unreadable)
+			}
+			got := svc.sharedLoginDetail(agents[tc.agent], sharedlogin.Status{LoggedIn: tc.isLoggedIn})
+			if got != tc.want {
+				t.Errorf("sharedLoginDetail = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestService_sharedLoginStatus(t *testing.T) {
 	cases := []struct {
 		name        string

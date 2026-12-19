@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/waltzofpearls/deepcove/internal/keyproxy"
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 )
@@ -182,6 +184,7 @@ func (s *Service) agentLaunchCommand(sess *Session, runtime sandbox.Sandbox) ([]
 			// proxy and the provider never see it: it is replaced on the way out.
 			agent.API.TokenEnv+"="+llmproxy.AuthToken(sess.ID))
 	}
+	argv = append(argv, s.proxiedKeyEnv(sess, agent)...)
 	provisioner, ok := runtime.(sandbox.AgentProvisioner)
 	if !ok {
 		return nil, fmt.Errorf("session: the %s runtime cannot say what starts its agent", sess.Runtime)
@@ -191,6 +194,55 @@ func (s *Service) agentLaunchCommand(sess *Session, runtime sandbox.Sandbox) ([]
 		return nil, fmt.Errorf("session: what starts the agent: %w", err)
 	}
 	return append(argv, launch...), nil
+}
+
+// proxiedKeyEnv is what a session that shares the node's logins needs to use the node's API keys through
+// the key proxy: a stand-in for each key the node keeps now, and where the guest keeps the proxy's
+// pieces. The guest's launch script puts the stand-ins in place only when it can also lead the agent to
+// the proxy. A key that cannot be read is no reason to keep the agent from starting, so it is left out.
+func (s *Service) proxiedKeyEnv(sess *Session, agent AgentSpec) []string {
+	if sess.LoginMode != LoginShared {
+		return nil
+	}
+	kept, err := s.proxiedKeysKept(agent)
+	if err != nil {
+		s.logger.Warn("session: could not read the node's API keys, so the agent starts without them", "id", sess.ID, "err", err)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	standIns := make([]string, 0, len(kept))
+	for _, proxied := range kept {
+		standIns = append(standIns, proxied.Env+"="+proxied.standIn(sess.ID))
+	}
+	return []string{
+		"DEEPCOVE_PROXIED_KEYS=" + strings.Join(standIns, " "),
+		"DEEPCOVE_KEY_PROXY_NAMES=" + strings.Join(keyproxy.Hosts(), " "),
+		"DEEPCOVE_KEY_PROXY_HOSTS=" + keyproxy.GuestHostsPath,
+		"DEEPCOVE_KEY_PROXY_CA=" + keyproxy.GuestCAPath,
+	}
+}
+
+// proxiedKeysKept are the agent's proxied keys the node keeps a key for now. Only those get a stand-in,
+// since an agent takes a stand-in to mean it can use that provider and may pick it by itself.
+// A key that cannot be read is left out and reported, and the others are still returned.
+func (s *Service) proxiedKeysKept(agent AgentSpec) ([]ProxiedKey, error) {
+	if s.apiKeys == nil {
+		return nil, nil
+	}
+	var kept []ProxiedKey
+	var unreadable []error
+	for _, proxied := range agent.API.ProxiedKeys {
+		key, err := s.apiKeys.apiKey(proxied.Provider.ID)
+		if err != nil {
+			unreadable = append(unreadable, err)
+			continue
+		}
+		if key != "" {
+			kept = append(kept, proxied)
+		}
+	}
+	return kept, errors.Join(unreadable...)
 }
 
 // sessionWorkDir is the folder this session's agent works in: the one it was given, else whatever its

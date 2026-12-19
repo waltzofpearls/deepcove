@@ -138,7 +138,7 @@ func TestProxy_Serve(t *testing.T) {
 		{
 			name: "a session the host keeps no key for is told so, and nothing reaches the provider",
 			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("another-session"),
-			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key for this session",
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "No Anthropic key on this node. Add one in deepcove Settings, API keys, then send this again.",
 		},
 		{
 			name: "a key that cannot be read is told to the agent",
@@ -151,7 +151,7 @@ func TestProxy_Serve(t *testing.T) {
 		{
 			name: "a proxy given no keys keeps none",
 			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"), noKeys: true,
-			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "deepcove keeps no Anthropic key",
+			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "No Anthropic key on this node.",
 		},
 	}
 	for _, tc := range cases {
