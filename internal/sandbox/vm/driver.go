@@ -57,6 +57,8 @@ type Driver struct {
 	llmProxy func() llmproxy.Proxy
 	// apiKeyFor is the user's API key for a session on a VM that uses it. Asked per request.
 	apiKeyFor func(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error)
+	// proxiedKeyFor is the key the key proxy puts on a session's request to the provider at host.
+	proxiedKeyFor func(sandboxID sandbox.ID, sessionID, host string) (string, error)
 
 	silentGuestCheckEvery time.Duration
 	silentGuestLimit      time.Duration
@@ -130,9 +132,19 @@ func (d *Driver) hostPorts() []uint32 {
 	return ports
 }
 
-// WithKeyProxy gives every VM the host's key proxy.
-func WithKeyProxy(proxy *keyproxy.Proxy) Option {
-	return func(d *Driver) { d.keyProxy = proxy }
+// WithKeyProxy gives every VM the host's key proxy, which asks proxiedKeyFor for the key of each request.
+func WithKeyProxy(proxy *keyproxy.Proxy, proxiedKeyFor func(sandboxID sandbox.ID, sessionID, host string) (string, error)) Option {
+	return func(d *Driver) { d.keyProxy, d.proxiedKeyFor = proxy, proxiedKeyFor }
+}
+
+// proxiedKeysOn answers for the sessions on one VM, so a stand-in copied to another VM finds no key.
+func (d *Driver) proxiedKeysOn(sandboxID sandbox.ID) keyproxy.KeyFor {
+	if d.proxiedKeyFor == nil {
+		return nil
+	}
+	return func(sessionID string, provider keyproxy.Provider) (string, error) {
+		return d.proxiedKeyFor(sandboxID, sessionID, provider.Host)
+	}
 }
 
 // apiKeysOn answers for the sessions on one VM, so a request naming a session elsewhere gets no key.
@@ -328,7 +340,7 @@ func (d *Driver) Start(ctx context.Context, sandboxID sandbox.ID) error {
 	}
 	var guestKeyProxy *guestcfg.KeyProxy
 	if d.keyProxy != nil {
-		if err := guest.ServeKeyProxy(d.keyProxy); err != nil {
+		if err := guest.ServeKeyProxy(d.keyProxy, d.proxiedKeysOn(sandboxID)); err != nil {
 			return d.abandon(state, guest, err)
 		}
 		guestKeyProxy = &guestcfg.KeyProxy{CA: d.keyProxy.CAPEM(), Hosts: keyproxy.Hosts()}

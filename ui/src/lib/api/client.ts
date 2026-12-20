@@ -255,8 +255,10 @@ export async function readProgressStream(
 }
 
 export const api = {
-  listAgents(): Promise<Agent[]> {
-    return request('/agents');
+  // listAgents is the agents a node knows. A node on another version can know them differently, so a
+  // session on another node is asked about that node.
+  listAgents(host?: SessionHost): Promise<Agent[]> {
+    return request('/agents', undefined, transportForHost(host));
   },
 
   // health is the liveness probe; the Settings "About" section reads
