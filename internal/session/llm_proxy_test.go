@@ -263,9 +263,13 @@ func TestService_proxiedKeyEnv(t *testing.T) {
 		want       []string
 	}{
 		{
-			name: "a stand-in for each key the node keeps", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI},
+			name: "a stand-in for each key the node keeps", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI, llmproxy.Gemini},
 			agent: "pi", mode: LoginShared,
-			want: append([]string{"DEEPCOVE_PROXIED_KEYS=ANTHROPIC_API_KEY=deepcove-s1 OPENAI_API_KEY=sk-deepcove-s1"}, pieces...),
+			want: append([]string{"DEEPCOVE_PROXIED_KEYS=ANTHROPIC_API_KEY=deepcove-s1 OPENAI_API_KEY=sk-deepcove-s1 GEMINI_API_KEY=deepcove-s1"}, pieces...),
+		},
+		{
+			name: "a Gemini key alone", kept: []llmproxy.Provider{llmproxy.Gemini}, agent: "pi", mode: LoginShared,
+			want: append([]string{"DEEPCOVE_PROXIED_KEYS=GEMINI_API_KEY=deepcove-s1"}, pieces...),
 		},
 		{
 			name: "no stand-in for a provider with no key, which Pi would take as usable", kept: []llmproxy.Provider{llmproxy.OpenAI},

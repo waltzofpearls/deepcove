@@ -112,8 +112,8 @@ func TestService_sharedLoginDetail(t *testing.T) {
 		want       string
 	}{
 		{
-			name: "keys and the account", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI}, agent: "pi", isLoggedIn: true,
-			want: "Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key, OpenAI API key, ChatGPT sign in.",
+			name: "keys and the account", kept: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.OpenAI, llmproxy.Gemini}, agent: "pi", isLoggedIn: true,
+			want: "Your API keys and ChatGPT sign in on this node. Ready now: Anthropic key, OpenAI API key, Gemini key, ChatGPT sign in.",
 		},
 		{
 			name: "one key only", kept: []llmproxy.Provider{llmproxy.OpenAI}, agent: "pi",

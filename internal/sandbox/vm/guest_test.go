@@ -193,9 +193,9 @@ func TestGuest_ServeKeyProxy(t *testing.T) {
 	m := newFakeMachine()
 	g := NewGuest(m, nil)
 	// The node keeps no key, and says which provider it was asked for.
-	keyFor := func(sessionID string, provider keyproxy.Provider) (string, error) {
-		if sessionID != "s1" || provider.Host != "api.anthropic.com" {
-			return "", fmt.Errorf("asked for %s on %s", sessionID, provider.Host)
+	keyFor := func(sessionID string, provider llmproxy.Provider) (string, error) {
+		if sessionID != "s1" || provider.ID != llmproxy.Anthropic.ID {
+			return "", fmt.Errorf("asked for %s on %s", sessionID, provider.Name)
 		}
 		return "", nil
 	}

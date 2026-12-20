@@ -52,11 +52,8 @@ func (s *Service) apiKeyViews() ([]apiKeyView, error) {
 // are the ones that use it through the key proxy, which hands out a stand-in when the agent starts.
 func agentsThatUseAPIKeyFor(provider llmproxy.Provider) (usedBy, readAtStart []string) {
 	for _, agent := range agents {
-		isProxied := slices.ContainsFunc(agent.API.ProxiedKeys, func(proxied ProxiedKey) bool {
-			return proxied.Provider.ID == provider.ID
-		})
 		switch {
-		case isProxied:
+		case agent.API.usesProxiedKeyFor(provider):
 			usedBy, readAtStart = append(usedBy, agent.DisplayName), append(readAtStart, agent.DisplayName)
 		case agent.API.Provider.ID == provider.ID && slices.Contains(agent.LoginModes, LoginWithAPIKey):
 			usedBy = append(usedBy, agent.DisplayName)

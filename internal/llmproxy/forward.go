@@ -69,7 +69,16 @@ type Provider struct {
 	KeyExample string
 }
 
-// Anthropic and OpenAI are the providers the user can keep an API key for.
+// Host is the name a session calls the provider by, and the one the key proxy answers for.
+func (p Provider) Host() string {
+	address, err := url.Parse(p.URL)
+	if err != nil {
+		return ""
+	}
+	return address.Host
+}
+
+// Anthropic, OpenAI and Gemini are the providers the user can keep an API key for.
 var (
 	Anthropic = Provider{
 		ID: "anthropic", Name: "Anthropic", URL: "https://api.anthropic.com", KeyHeader: "X-Api-Key", KeyExample: "sk-ant-…",
@@ -77,10 +86,14 @@ var (
 	OpenAI = Provider{
 		ID: "openai", Name: "OpenAI API", URL: "https://api.openai.com", KeyHeader: "Authorization", KeyExample: "sk-proj-…",
 	}
+	// Google hands out keys of both shapes.
+	Gemini = Provider{
+		ID: "gemini", Name: "Gemini", URL: "https://generativelanguage.googleapis.com", KeyHeader: "X-Goog-Api-Key", KeyExample: "AIza… or AQ.…",
+	}
 )
 
 // Providers are every provider the user can keep an API key for, in the order they are shown.
-func Providers() []Provider { return []Provider{Anthropic, OpenAI} }
+func Providers() []Provider { return []Provider{Anthropic, OpenAI, Gemini} }
 
 // APIKey is the user's key for one session, and the provider it belongs to.
 type APIKey struct {

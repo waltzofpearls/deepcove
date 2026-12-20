@@ -53,12 +53,12 @@ for Claude Code, an OpenAI key for Codex.
 To log in inside a session, run `/login` in Claude Code. In Codex, sign in with a device code, since a
 browser login cannot reach back into a VM.
 
-Pi logs in to the model providers you choose, with `/login` inside a session. With **Pi's shared logins**,
+Pi logs in to the LLM providers you choose, with `/login` inside a session. With **Pi's shared logins**,
 a ChatGPT sign in you make in one Pi session is kept on that machine and used by your other Pi sessions
 there. A login to any other provider stays in the session you made it in. Pi can also use the LLM proxy if
 one is set up.
 
-In a VM, **Pi's shared logins** also brings the Anthropic and OpenAI keys you added for that machine in
+In a VM, **Pi's shared logins** also brings the Anthropic, OpenAI and Gemini keys you added for that machine in
 **Settings**, under **API keys**. Pi calls the provider as usual and deepcove puts the key on the request
 on its way out, so the key itself never enters the VM. Anything Pi runs in the session can make requests
 that use the key in the same way. A key or a login the session has of its own wins over the one from

@@ -67,3 +67,21 @@ func TestSealBeforeRebuild_MigratesFirst(t *testing.T) {
 		t.Errorf("the sealed key opens as %q, %v; want the key saved before", value, err)
 	}
 }
+
+func TestSuccessMark(t *testing.T) {
+	cases := []struct {
+		name       string
+		showsColor bool
+		want       string
+	}{
+		{name: "green where the output shows color", showsColor: true, want: "\033[32m✓\033[0m"},
+		{name: "plain where it does not, such as a file or a pipe", want: "✓"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := successMark(tc.showsColor); got != tc.want {
+				t.Errorf("successMark = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
