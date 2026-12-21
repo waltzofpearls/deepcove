@@ -143,6 +143,13 @@ func TestService_Create(t *testing.T) {
 			wantStatus:       StatusRunning,
 		},
 		{
+			name:            "a session in a VM cannot move its home",
+			req:             CreateRequest{Agent: "claude", Env: map[string]string{"HOME": "/root/my home"}},
+			wantErrContains: "takes no HOME",
+			wantLive:        0,
+			wantRows:        0,
+		},
+		{
 			name:            "missing agent name rejects before sandbox",
 			req:             CreateRequest{Agent: ""},
 			wantErrContains: "agent is required",

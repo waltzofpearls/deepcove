@@ -2,7 +2,7 @@
   // How a session logs in, as one choice since the ways rule each other out.
   import type { LoginMode } from '$lib/api/types';
   import { opensInNewTab } from '$lib/util/links';
-  import { withAddKeyLink, type LoginChoice } from '$lib/util/loginMode';
+  import { takesWholeRow, withAddKeyLink, type LoginChoice } from '$lib/util/loginMode';
 
   let {
     choices,
@@ -22,20 +22,24 @@
     onaddkey?: () => void;
   } = $props();
 
-  const picked = $derived(choices.find((choice) => choice.mode === value));
-
   function leaveToAddKey(e: MouseEvent) {
     if (!opensInNewTab(e)) onaddkey?.();
   }
 </script>
 
-<fieldset class="space-y-2" {disabled}>
+<fieldset {disabled}>
   <legend class="mb-2 text-sm font-medium">How this session logs in</legend>
+  <!-- Every choice says what it would use, so they can be told apart before one is picked. With an odd
+       number of them the first takes the whole row, so none is left alone in half of one. -->
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-    {#each choices as choice (choice.mode)}
+    {#each choices as choice, index (choice.mode)}
+      {@const line = choice.unavailable || choice.detail}
+      {@const linked = withAddKeyLink(line)}
       <label
-        title={choice.address}
-        class="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+        class={[
+          'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60',
+          takesWholeRow(index, choices.length) && 'sm:col-span-2',
+        ]}
       >
         <input
           type="radio"
@@ -52,29 +56,20 @@
             {#if choice.mode === defaultMode}
               <span class="shrink-0 text-[11px] font-semibold text-primary">default</span>
             {/if}
-            {#if choice.address}
-              <span class="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-                {choice.address}
-              </span>
-            {/if}
           </span>
-          {#if choice.unavailable}
-            <span class="text-xs text-muted-foreground">{choice.unavailable}</span>
+          {#if line}
+            <span class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {#if linked}
+                <!-- On one line: a line break after the link would show as a space before the comma. -->
+                <!-- prettier-ignore -->
+                <span>{linked.before}<a href="/settings#api-keys" class="underline" onclick={leaveToAddKey}>{linked.link}</a>{linked.after}</span>
+              {:else}
+                {line}
+              {/if}
+            </span>
           {/if}
         </span>
       </label>
     {/each}
   </div>
-  {#if picked?.detail}
-    {@const linked = withAddKeyLink(picked.detail)}
-    <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-      {#if linked}
-        <!-- On one line: a line break after the link would show as a space before the comma. -->
-        <!-- prettier-ignore -->
-        <span>{linked.before}<a href="/settings#api-keys" class="underline" onclick={leaveToAddKey}>{linked.link}</a>{linked.after}</span>
-      {:else}
-        {picked.detail}
-      {/if}
-    </p>
-  {/if}
 </fieldset>

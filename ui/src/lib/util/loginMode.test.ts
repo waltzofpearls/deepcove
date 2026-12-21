@@ -4,6 +4,7 @@ import {
   hasLoginSettings,
   loginChoices,
   loginFallsBack,
+  takesWholeRow,
   withAddKeyLink,
   type LoginPlace,
 } from './loginMode';
@@ -92,7 +93,7 @@ describe('loginChoices', () => {
     const pi = {
       login_modes: ['in_session', 'shared'] as LoginMode[],
       login_hint: '',
-      shared_login_label: "Pi's shared logins",
+      shared_login_label: "Pi's shared keys and logins",
       shared_login_detail: 'The same logins as your other Pi sessions on this node.',
     };
     const got = loginChoices(pi, 'session_vm', {
@@ -220,7 +221,7 @@ describe('the shared login choice', () => {
   const pi = {
     login_modes: ['in_session', 'shared'] as LoginMode[],
     login_hint: '',
-    shared_login_label: "Pi's shared logins",
+    shared_login_label: "Pi's shared keys and logins",
     shared_login_detail: 'Your API keys and ChatGPT sign in on this node.',
   };
   const cases: { name: string; sharedLoginDetail?: string; want: string }[] = [
@@ -279,5 +280,18 @@ describe('hasLoginSettings', () => {
     it(tc.name, () => {
       expect(hasLoginSettings({ login_modes: tc.modes })).toBe(tc.want);
     });
+  }
+});
+
+describe('takesWholeRow', () => {
+  const cases: { name: string; index: number; count: number; want: boolean }[] = [
+    { name: 'the first of three', index: 0, count: 3, want: true },
+    { name: 'the second of three', index: 1, count: 3, want: false },
+    { name: 'the first of four', index: 0, count: 4, want: false },
+    { name: 'the first of two', index: 0, count: 2, want: false },
+    { name: 'the only one', index: 0, count: 1, want: true },
+  ];
+  for (const tc of cases) {
+    it(tc.name, () => expect(takesWholeRow(tc.index, tc.count)).toBe(tc.want));
   }
 });

@@ -306,6 +306,12 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Session, erro
 		sess.Resources.Size = DefaultVMSize
 	}
 
+	// The guest keeps the home disk, the agents and the shared logins in the VM's home, and every agent's
+	// setup looks for them there. A session that moved HOME would fail its setup.
+	if _, movesHome := req.Env["HOME"]; movesHome && !workDirIsOnThisMachine(runtime) {
+		return nil, fmt.Errorf("%w: a session in a VM keeps its home at %s, so it takes no HOME", ErrInvalidInput, sandbox.SandboxedAgentHome)
+	}
+
 	// Made once the runtime is known, so a refused create leaves no folders behind.
 	userSharedFolders, err := s.prepareSharedFoldersCreatingMissing(req.SharedFolders)
 	if err != nil {

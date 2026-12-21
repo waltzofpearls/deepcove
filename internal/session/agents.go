@@ -261,7 +261,7 @@ var agents = map[string]AgentSpec{
 		// per provider, and a session holds no refresh token.
 		LoginModes:        []LoginMode{LoginInSession, LoginShared, LoginWithLLMProxy},
 		LoginHint:         "Run /login inside it.",
-		SharedLoginLabel:  "Pi's shared logins",
+		SharedLoginLabel:  "Pi's shared keys and logins",
 		SharedLoginDetail: "Your API keys and ChatGPT sign in on this node.",
 		SharedAccount:     "ChatGPT sign in",
 		SharedLoginSetUp:  "Add an API key in Settings, or run /login in the session to sign in to ChatGPT.",
