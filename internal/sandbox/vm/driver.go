@@ -57,8 +57,8 @@ type Driver struct {
 	llmProxy func() llmproxy.Proxy
 	// apiKeyFor is the user's API key for a session on a VM that uses it. Asked per request.
 	apiKeyFor func(sandboxID sandbox.ID, sessionID string) (llmproxy.APIKey, error)
-	// proxiedKeyFor is the key the key proxy puts on a session's request to the provider at host.
-	proxiedKeyFor func(sandboxID sandbox.ID, sessionID, host string) (string, error)
+	// proxiedKeyFor is the key the key proxy puts on a session's request to a provider.
+	proxiedKeyFor func(sandboxID sandbox.ID, sessionID string, provider llmproxy.Provider) (string, error)
 
 	silentGuestCheckEvery time.Duration
 	silentGuestLimit      time.Duration
@@ -133,7 +133,7 @@ func (d *Driver) hostPorts() []uint32 {
 }
 
 // WithKeyProxy gives every VM the host's key proxy, which asks proxiedKeyFor for the key of each request.
-func WithKeyProxy(proxy *keyproxy.Proxy, proxiedKeyFor func(sandboxID sandbox.ID, sessionID, host string) (string, error)) Option {
+func WithKeyProxy(proxy *keyproxy.Proxy, proxiedKeyFor func(sandboxID sandbox.ID, sessionID string, provider llmproxy.Provider) (string, error)) Option {
 	return func(d *Driver) { d.keyProxy, d.proxiedKeyFor = proxy, proxiedKeyFor }
 }
 
@@ -142,8 +142,8 @@ func (d *Driver) proxiedKeysOn(sandboxID sandbox.ID) keyproxy.KeyFor {
 	if d.proxiedKeyFor == nil {
 		return nil
 	}
-	return func(sessionID string, provider keyproxy.Provider) (string, error) {
-		return d.proxiedKeyFor(sandboxID, sessionID, provider.Host)
+	return func(sessionID string, provider llmproxy.Provider) (string, error) {
+		return d.proxiedKeyFor(sandboxID, sessionID, provider)
 	}
 }
 

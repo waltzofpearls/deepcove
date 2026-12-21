@@ -209,12 +209,12 @@ func (s *Service) APIKeyFor(sandboxID sandbox.ID, sessionID string) (llmproxy.AP
 	return s.apiKeyForSession(sess)
 }
 
-// ProxiedKeyFor is the key the key proxy puts on a request from session sessionID on VM sandboxID to the
-// provider at host. It is empty when the node keeps no key for that provider. A session on another VM,
+// ProxiedKeyFor is the key the key proxy puts on a request from session sessionID on VM sandboxID to
+// provider. It is empty when the node keeps no key for that provider. A session on another VM,
 // one that does not share the node's logins, and an agent that does not use that provider this way are
 // all refused, so a stand-in is worth nothing outside the VM its session runs on. Inside that VM
 // anything can use it: a VM is one zone of trust.
-func (s *Service) ProxiedKeyFor(sandboxID sandbox.ID, sessionID, host string) (string, error) {
+func (s *Service) ProxiedKeyFor(sandboxID sandbox.ID, sessionID string, provider llmproxy.Provider) (string, error) {
 	sess, err := s.repo.Get(context.Background(), placeholderOwner, sessionID)
 	if err != nil {
 		return "", err
@@ -233,11 +233,10 @@ func (s *Service) ProxiedKeyFor(sandboxID sandbox.ID, sessionID, host string) (s
 	if err != nil {
 		return "", err
 	}
-	proxied, ok := agent.API.proxiedKeyFor(host)
-	if !ok || s.apiKeys == nil {
-		return "", fmt.Errorf("%s does not use a key this node keeps for %s", agent.DisplayName, host)
+	if !agent.API.usesProxiedKeyFor(provider) || s.apiKeys == nil {
+		return "", fmt.Errorf("%s does not use a key this node keeps for %s", agent.DisplayName, provider.Name)
 	}
-	return s.apiKeys.apiKey(proxied.Provider.ID)
+	return s.apiKeys.apiKey(provider.ID)
 }
 
 // APIKeyForSessionWithoutSandbox is the key the host adds to requests from a session with no sandbox,

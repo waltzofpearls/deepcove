@@ -7,15 +7,15 @@ description: The Settings page, and the settings each machine keeps.
 
 Click **Settings** in the dashboard.
 
-| Section                        | What you set                                                              |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| Appearance                     | Light, dark, or the same as your system                                   |
-| Dashboard                      | Cards or a list, and how often it refreshes                               |
-| Access from your other devices | Signs this machine in to Tailscale, so your other devices can reach it    |
-| About                          | The command to update deepcove                                            |
-| API keys                       | Per machine: one key for each model provider, such as Anthropic or OpenAI |
-| Claude Code login, Codex login | Per machine: who it's logged in as, and what new sessions use             |
-| LLM proxy                      | Per machine: a URL and headers to send the agents' requests through       |
+| Section                        | What you set                                                            |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| Appearance                     | Light, dark, or the same as your system                                 |
+| Dashboard                      | Cards or a list, and how often it refreshes                             |
+| Access from your other devices | Signs this machine in to Tailscale, so your other devices can reach it  |
+| About                          | The command to update deepcove                                          |
+| API keys                       | Per machine: one key for each LLM provider, such as Anthropic or OpenAI |
+| Claude Code login, Codex login | Per machine: who it's logged in as, and what new sessions use           |
+| LLM proxy                      | Per machine: a URL and headers to send the agents' requests through     |
 
 ## Settings each machine keeps
 

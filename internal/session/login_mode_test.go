@@ -228,6 +228,7 @@ func TestService_ProxiedKeyFor(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, database := newTestService(t)
 	keepAPIKey(t, svc, database, llmproxy.Anthropic, "sk-ant-1234")
+	keepAPIKey(t, svc, database, llmproxy.Gemini, "AQ.made-up")
 	pi, err := svc.Create(ctx, CreateRequest{Agent: "pi"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -241,18 +242,19 @@ func TestService_ProxiedKeyFor(t *testing.T) {
 		session   *Session
 		mode      LoginMode
 		sandboxID sandbox.ID
-		host      string
+		provider  llmproxy.Provider
 		want      string
 		wantErr   bool
 	}{
-		{name: "a Pi session that shares gets the node's key", session: pi, mode: LoginShared, host: "api.anthropic.com", want: "sk-ant-1234"},
-		{name: "a provider the node keeps no key for", session: pi, mode: LoginShared, host: "api.openai.com"},
-		{name: "a Pi session on its own login is refused", session: pi, mode: LoginInSession, host: "api.anthropic.com", wantErr: true},
-		{name: "a Pi session on the LLM proxy is refused", session: pi, mode: LoginWithLLMProxy, host: "api.anthropic.com", wantErr: true},
-		{name: "another VM naming this session is refused", session: pi, mode: LoginShared, sandboxID: "another-vm", host: "api.anthropic.com", wantErr: true},
-		{name: "a provider Pi has no key variable for is refused", session: pi, mode: LoginShared, host: "generativelanguage.googleapis.com", wantErr: true},
-		{name: "an agent that takes its key another way is refused", session: claude, mode: LoginShared, host: "api.anthropic.com", wantErr: true},
-		{name: "a session that is not there is refused", session: &Session{ID: "gone"}, mode: LoginShared, host: "api.anthropic.com", wantErr: true},
+		{name: "a Pi session that shares gets the node's key", session: pi, mode: LoginShared, provider: llmproxy.Anthropic, want: "sk-ant-1234"},
+		{name: "a provider the node keeps no key for", session: pi, mode: LoginShared, provider: llmproxy.OpenAI},
+		{name: "a Pi session on its own login is refused", session: pi, mode: LoginInSession, provider: llmproxy.Anthropic, wantErr: true},
+		{name: "a Pi session on the LLM proxy is refused", session: pi, mode: LoginWithLLMProxy, provider: llmproxy.Anthropic, wantErr: true},
+		{name: "another VM naming this session is refused", session: pi, mode: LoginShared, sandboxID: "another-vm", provider: llmproxy.Anthropic, wantErr: true},
+		{name: "each provider gets its own key", session: pi, mode: LoginShared, provider: llmproxy.Gemini, want: "AQ.made-up"},
+		{name: "a provider that is not in the list is refused", session: pi, mode: LoginShared, provider: llmproxy.Provider{ID: "mistral", Name: "Mistral"}, wantErr: true},
+		{name: "an agent that takes its key another way is refused", session: claude, mode: LoginShared, provider: llmproxy.Anthropic, wantErr: true},
+		{name: "a session that is not there is refused", session: &Session{ID: "gone"}, mode: LoginShared, provider: llmproxy.Anthropic, wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -265,7 +267,7 @@ func TestService_ProxiedKeyFor(t *testing.T) {
 			if sandboxID == "" {
 				sandboxID = sandbox.ID(tc.session.SandboxID)
 			}
-			got, err := svc.ProxiedKeyFor(sandboxID, tc.session.ID, tc.host)
+			got, err := svc.ProxiedKeyFor(sandboxID, tc.session.ID, tc.provider)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Errorf("ProxiedKeyFor = %q, %v; want %q, an error: %v", got, err, tc.want, tc.wantErr)
 			}
@@ -301,7 +303,7 @@ func TestService_ProxiedKeyFor_OnTheWorkspaceVM(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Create on the workspace vm: %v", err)
 			}
-			got, err := svc.ProxiedKeyFor(sandbox.ID(sess.SandboxID), sess.ID, "api.anthropic.com")
+			got, err := svc.ProxiedKeyFor(sandbox.ID(sess.SandboxID), sess.ID, llmproxy.Anthropic)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Errorf("ProxiedKeyFor = %q, %v; want %q, an error: %v", got, err, tc.want, tc.wantErr)
 			}

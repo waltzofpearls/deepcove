@@ -2,6 +2,7 @@ package keyproxy
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -26,6 +27,8 @@ import (
 type seenRequest struct {
 	host, path, body                    string
 	authorization, apiKey, googleAPIKey string
+	// keyInAddress is the key a Gemini style client sent as a parameter of the address.
+	keyInAddress string
 }
 
 // testProxy is a proxy whose providers are one test server, reached the way a VM reaches it: every
@@ -45,6 +48,7 @@ func newTestProxy(t *testing.T, keyFor KeyFor, respond http.HandlerFunc) *testPr
 		tp.seen = append(tp.seen, seenRequest{
 			r.Host, r.URL.Path, string(body),
 			r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("X-Goog-Api-Key"),
+			r.URL.Query().Get("key"),
 		})
 		if respond != nil {
 			respond(w, r)
@@ -56,7 +60,7 @@ func newTestProxy(t *testing.T, keyFor KeyFor, respond http.HandlerFunc) *testPr
 		t.Fatalf("New: %v", err)
 	}
 	providerURL, _ := url.Parse(tp.provider.URL)
-	proxy.upstream = func(Provider) *url.URL {
+	proxy.upstream = func(llmproxy.Provider) *url.URL {
 		return providerURL
 	}
 	tp.proxy = proxy
@@ -101,14 +105,17 @@ func (tp *testProxy) client(t *testing.T) *http.Client {
 func TestProxy_Serve(t *testing.T) {
 	keptFor := map[string]string{"s1": "kept-key"}
 	cases := []struct {
-		name    string
-		host    string
-		header  string
-		value   string
-		keyFor  KeyFor
-		noKeys  bool
-		want    seenRequest
-		wantNot bool
+		name string
+		host string
+		// header is where the agent puts value, empty for the key parameter of the address.
+		header string
+		value  string
+		// alsoInAddress sends value in the key parameter of the address as well as in header.
+		alsoInAddress bool
+		keyFor        KeyFor
+		noKeys        bool
+		want          seenRequest
+		wantNot       bool
 		// wantStatus is the status the agent gets, 200 when empty.
 		wantStatus int
 		wantError  string
@@ -134,6 +141,16 @@ func TestProxy_Serve(t *testing.T) {
 			want: seenRequest{host: "generativelanguage.googleapis.com", path: "/v1/messages", body: "{}", googleAPIKey: "kept-key"},
 		},
 		{
+			name: "a Gemini style stand-in in the address becomes the key there",
+			host: "generativelanguage.googleapis.com", value: llmproxy.AuthToken("s1"),
+			want: seenRequest{host: "generativelanguage.googleapis.com", path: "/v1/messages", body: "{}", keyInAddress: "kept-key"},
+		},
+		{
+			name: "a stand-in sent in a header and in the address becomes the key in both",
+			host: "generativelanguage.googleapis.com", header: "X-Goog-Api-Key", value: llmproxy.AuthToken("s1"), alsoInAddress: true,
+			want: seenRequest{host: "generativelanguage.googleapis.com", path: "/v1/messages", body: "{}", googleAPIKey: "kept-key", keyInAddress: "kept-key"},
+		},
+		{
 			name: "an agent's own key goes on untouched",
 			host: "api.anthropic.com", header: "X-Api-Key", value: "the-agents-own-key",
 			want: seenRequest{host: "api.anthropic.com", path: "/v1/messages", body: "{}", apiKey: "the-agents-own-key"},
@@ -146,7 +163,7 @@ func TestProxy_Serve(t *testing.T) {
 		{
 			name: "a key that cannot be read is told to the agent",
 			host: "api.anthropic.com", header: "X-Api-Key", value: llmproxy.AuthToken("s1"),
-			keyFor: func(string, Provider) (string, error) {
+			keyFor: func(string, llmproxy.Provider) (string, error) {
 				return "", errors.New("session s1 does not run on this VM")
 			},
 			wantNot: true, wantStatus: http.StatusUnauthorized, wantError: "does not run on this VM",
@@ -162,14 +179,19 @@ func TestProxy_Serve(t *testing.T) {
 			var asked []string
 			keyFor := tc.keyFor
 			if keyFor == nil && !tc.noKeys {
-				keyFor = func(sessionID string, provider Provider) (string, error) {
-					asked = append(asked, sessionID+" "+provider.Host)
+				keyFor = func(sessionID string, provider llmproxy.Provider) (string, error) {
+					asked = append(asked, sessionID+" "+provider.Host())
 					return keptFor[sessionID], nil
 				}
 			}
 			tp := newTestProxy(t, keyFor, nil)
 			req, _ := http.NewRequest(http.MethodPost, "https://"+tc.host+"/v1/messages", strings.NewReader("{}"))
-			req.Header.Set(tc.header, tc.value)
+			if tc.header == "" || tc.alsoInAddress {
+				req.URL.RawQuery = "key=" + tc.value
+			}
+			if tc.header != "" {
+				req.Header.Set(tc.header, tc.value)
+			}
 			resp, err := tp.client(t).Do(req)
 			if err != nil {
 				t.Fatalf("request: %v", err)
@@ -245,7 +267,7 @@ func TestProxy_Serve_StreamsTheResponse(t *testing.T) {
 				})
 			}
 			defer sendTheRest()
-			keyFor := func(string, Provider) (string, error) {
+			keyFor := func(string, llmproxy.Provider) (string, error) {
 				return "kept-key", nil
 			}
 			tp := newTestProxy(t, keyFor, func(w http.ResponseWriter, _ *http.Request) {
@@ -284,9 +306,54 @@ func TestProxy_Serve_StreamsTheResponse(t *testing.T) {
 	}
 }
 
+func TestProxy_Serve_KeepsTheKeyOutOfAnError(t *testing.T) {
+	cases := []struct {
+		name string
+		// header is where the agent puts its stand-in, empty for the key parameter of the address.
+		header string
+	}{
+		{name: "a key that goes in a header", header: "X-Goog-Api-Key"},
+		{name: "a key that goes in the address"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			keyFor := func(string, llmproxy.Provider) (string, error) {
+				return "kept-key", nil
+			}
+			tp := newTestProxy(t, keyFor, nil)
+			// The provider cannot be reached, so the proxy has an error to report.
+			tp.provider.Close()
+			var logged bytes.Buffer
+			tp.proxy.logger = slog.New(slog.NewTextHandler(&logged, nil))
+			req, _ := http.NewRequest(http.MethodPost, "https://generativelanguage.googleapis.com/v1/messages", strings.NewReader("{}"))
+			if tc.header == "" {
+				req.URL.RawQuery = "key=" + llmproxy.AuthToken("s1")
+			} else {
+				req.Header.Set(tc.header, llmproxy.AuthToken("s1"))
+			}
+			resp, err := tp.client(t).Do(req)
+			if err != nil {
+				t.Fatalf("request: %v", err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusBadGateway {
+				t.Fatalf("the agent got %d %s, want the proxy to say it could not reach the provider", resp.StatusCode, body)
+			}
+			if strings.Contains(string(body), "kept-key") {
+				t.Errorf("the answer sent into the VM holds the key: %s", body)
+			}
+			if strings.Contains(logged.String(), "kept-key") {
+				t.Errorf("the node's log holds the key: %s", logged.String())
+			}
+		})
+	}
+}
+
 func TestStandInFrom(t *testing.T) {
 	cases := []struct {
-		name        string
+		name string
+		// header is where value is sent, empty for the key parameter of the address.
 		header      string
 		value       string
 		wantSession string
@@ -297,10 +364,18 @@ func TestStandInFrom(t *testing.T) {
 		{name: "a real key", header: "X-Api-Key", value: "sk-ant-api03-secret"},
 		{name: "a stand-in that names no session", header: "X-Api-Key", value: "deepcove-"},
 		{name: "a header that carries no key", header: "X-Request-Id", value: "deepcove-s1"},
+		{name: "a stand-in in the address", value: "deepcove-s1", wantSession: "s1"},
+		{name: "a real key in the address", value: "AQ.a-real-key"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			sessionID, header := standInFrom(http.Header{tc.header: {tc.value}})
+			request := &http.Request{Header: http.Header{}, URL: &url.URL{}}
+			if tc.header == "" {
+				request.URL.RawQuery = "key=" + tc.value
+			} else {
+				request.Header.Set(tc.header, tc.value)
+			}
+			sessionID, header := standInFrom(request)
 			wantHeader := ""
 			if tc.wantSession != "" {
 				wantHeader = tc.header

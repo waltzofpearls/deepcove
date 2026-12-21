@@ -655,3 +655,23 @@ func TestForwarder_ResponseStartsBeforeTheUploadEnds(t *testing.T) {
 		t.Errorf("the response ended with %q, %v; want the whole upload echoed back", rest, err)
 	}
 }
+
+func TestProvider_Host(t *testing.T) {
+	cases := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{name: "a plain address", url: "https://api.anthropic.com", want: "api.anthropic.com"},
+		{name: "an address with a path keeps only the name", url: "https://openrouter.ai/api/v1", want: "openrouter.ai"},
+		{name: "an address that ends in a slash", url: "https://api.openai.com/", want: "api.openai.com"},
+		{name: "an address that is none", url: "://", want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := (Provider{URL: tc.url}).Host(); got != tc.want {
+				t.Errorf("Host() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

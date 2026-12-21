@@ -42,6 +42,7 @@ func keepUnreadableAPIKey(t *testing.T, database *sql.DB, provider llmproxy.Prov
 func TestService_APIKeyHandlers(t *testing.T) {
 	anthropic := apiKeyView{Provider: "anthropic", Name: "Anthropic", KeyExample: "sk-ant-…", UsedBy: []string{"Claude Code", "Pi"}, ReadAtStart: []string{"Pi"}}
 	openAI := apiKeyView{Provider: "openai", Name: "OpenAI API", KeyExample: "sk-proj-…", UsedBy: []string{"Codex", "Pi"}, ReadAtStart: []string{"Pi"}}
+	gemini := apiKeyView{Provider: "gemini", Name: "Gemini", KeyExample: "AIza… or AQ.…", UsedBy: []string{"Pi"}, ReadAtStart: []string{"Pi"}}
 	withKey := func(view apiKeyView, ending string) apiKeyView {
 		view.HasKey, view.KeyEnding = true, ending
 		return view
@@ -57,15 +58,16 @@ func TestService_APIKeyHandlers(t *testing.T) {
 		wantStatus int
 		want       []apiKeyView
 	}{
-		{name: "no keys yet", method: http.MethodGet, path: "/api/api-keys", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI}},
-		{name: "one key saved, only its ending comes back", saved: "sk-ant-secret-wxyz", method: http.MethodGet, path: "/api/api-keys", wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, "wxyz"), openAI}},
-		{name: "add a key", method: http.MethodPut, path: "/api/api-keys/openai", body: `{"key":" sk-proj-secret-abcd "}`, wantStatus: http.StatusOK, want: []apiKeyView{anthropic, withKey(openAI, "abcd")}},
-		{name: "change a key", saved: "sk-ant-secret-wxyz", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `{"key":"sk-ant-secret-1234"}`, wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, "1234"), openAI}},
-		{name: "a key too short to show an ending is still saved", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `{"key":"abcd"}`, wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, ""), openAI}},
+		{name: "no keys yet", method: http.MethodGet, path: "/api/api-keys", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI, gemini}},
+		{name: "one key saved, only its ending comes back", saved: "sk-ant-secret-wxyz", method: http.MethodGet, path: "/api/api-keys", wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, "wxyz"), openAI, gemini}},
+		{name: "add a key", method: http.MethodPut, path: "/api/api-keys/openai", body: `{"key":" sk-proj-secret-abcd "}`, wantStatus: http.StatusOK, want: []apiKeyView{anthropic, withKey(openAI, "abcd"), gemini}},
+		{name: "add a Gemini key", method: http.MethodPut, path: "/api/api-keys/gemini", body: `{"key":"AQ.made-up-wxyz"}`, wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI, withKey(gemini, "wxyz")}},
+		{name: "change a key", saved: "sk-ant-secret-wxyz", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `{"key":"sk-ant-secret-1234"}`, wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, "1234"), openAI, gemini}},
+		{name: "a key too short to show an ending is still saved", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `{"key":"abcd"}`, wantStatus: http.StatusOK, want: []apiKeyView{withKey(anthropic, ""), openAI, gemini}},
 		{name: "an empty key is refused", saved: "sk-ant-secret-wxyz", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `{"key":"  "}`, wantStatus: http.StatusBadRequest},
 		{name: "a body that is not JSON is refused", method: http.MethodPut, path: "/api/api-keys/anthropic", body: `sk-ant`, wantStatus: http.StatusBadRequest},
-		{name: "remove a key", saved: "sk-ant-secret-wxyz", method: http.MethodDelete, path: "/api/api-keys/anthropic", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI}},
-		{name: "remove a key that is not there", method: http.MethodDelete, path: "/api/api-keys/anthropic", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI}},
+		{name: "remove a key", saved: "sk-ant-secret-wxyz", method: http.MethodDelete, path: "/api/api-keys/anthropic", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI, gemini}},
+		{name: "remove a key that is not there", method: http.MethodDelete, path: "/api/api-keys/anthropic", wantStatus: http.StatusOK, want: []apiKeyView{anthropic, openAI, gemini}},
 		{name: "a provider deepcove does not know", method: http.MethodPut, path: "/api/api-keys/magic", body: `{"key":"abc"}`, wantStatus: http.StatusNotFound},
 		{name: "an agent's name is not a provider", method: http.MethodPut, path: "/api/api-keys/claude", body: `{"key":"abc"}`, wantStatus: http.StatusNotFound},
 		{name: "a node that keeps no keys", noStore: true, method: http.MethodGet, path: "/api/api-keys", wantStatus: http.StatusNotFound},

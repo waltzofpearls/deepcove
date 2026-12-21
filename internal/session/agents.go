@@ -3,7 +3,7 @@ package session
 import (
 	_ "embed"
 	"fmt"
-	"net/url"
+	"slices"
 	"sort"
 
 	"github.com/waltzofpearls/deepcove/internal/llmproxy"
@@ -123,14 +123,11 @@ func (k ProxiedKey) standIn(sessionID string) string {
 	return k.StandInPrefix + llmproxy.AuthToken(sessionID)
 }
 
-// proxiedKeyFor is the agent's entry for the provider at host, which is how the key proxy names one.
-func (a AgentAPI) proxiedKeyFor(host string) (ProxiedKey, bool) {
-	for _, key := range a.ProxiedKeys {
-		if providerURL, err := url.Parse(key.Provider.URL); err == nil && providerURL.Host == host {
-			return key, true
-		}
-	}
-	return ProxiedKey{}, false
+// usesProxiedKeyFor says whether the agent takes provider's key through the key proxy.
+func (a AgentAPI) usesProxiedKeyFor(provider llmproxy.Provider) bool {
+	return slices.ContainsFunc(a.ProxiedKeys, func(key ProxiedKey) bool {
+		return key.Provider.ID == provider.ID
+	})
 }
 
 // LoginMode is one way an agent gets logged in.
@@ -295,6 +292,7 @@ var agents = map[string]AgentSpec{
 			ProxiedKeys: []ProxiedKey{
 				{Provider: llmproxy.Anthropic, Env: "ANTHROPIC_API_KEY"},
 				{Provider: llmproxy.OpenAI, Env: "OPENAI_API_KEY", StandInPrefix: "sk-"},
+				{Provider: llmproxy.Gemini, Env: "GEMINI_API_KEY"},
 			},
 		},
 	},

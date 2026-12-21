@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"runtime"
+
+	"golang.org/x/term"
 
 	"github.com/waltzofpearls/deepcove/internal/config"
 	"github.com/waltzofpearls/deepcove/internal/db"
@@ -76,8 +80,18 @@ func rebuildDatabase(ctx context.Context) error {
 	if err := db.Rebuild(ctx, cfg.DataDir); err != nil {
 		return err
 	}
-	fmt.Println("the database was rebuilt and checked against the original, and the original is deleted")
+	fmt.Println(successMark(runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdout.Fd()))), "database was rebuilt successfully")
+	fmt.Println("checked against the original, and the original has been deleted")
 	return nil
+}
+
+// successMark is the check mark in front of a line that says a command worked, green where the output
+// shows color. Windows consoles may not understand the color codes.
+func successMark(showsColor bool) string {
+	if showsColor {
+		return "\033[32m✓\033[0m"
+	}
+	return "✓"
 }
 
 // sealBeforeRebuild brings the database to where a start would: migrated, then every secret sealed. A
