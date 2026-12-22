@@ -118,7 +118,10 @@ type Service struct {
 	apiKeys          *APIKeyStore
 	// creatingLoginModes answers the guest's login check while a new session's row is not saved yet.
 	creatingLoginModes sync.Map
-	agentLocks         keyedLock
+	// keysGivenAtAgentStart is, by session id, the providers a running agent was started with a stand-in
+	// for. Only in memory: a VM does not outlive the node, and no entry means nothing is known.
+	keysGivenAtAgentStart sync.Map
+	agentLocks            keyedLock
 	// sharedLoginWaitLimit and sharedLoginWaitEvery are fields so tests can shorten the wait.
 	sharedLoginWaitLimit time.Duration
 	sharedLoginWaitEvery time.Duration
@@ -374,9 +377,11 @@ func (s *Service) List(ctx context.Context, filter ListFilter) ([]*Session, erro
 	if err != nil {
 		return nil, err
 	}
+	keptByAgent := map[string][]ProxiedKey{}
 	for _, sess := range sessions {
 		s.reportStarting(sess)
 		s.reportWorkDir(sess)
+		s.reportNewKeysNotice(sess, keptByAgent)
 	}
 	return sessions, nil
 }
@@ -389,6 +394,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Session, error) {
 	}
 	s.reportStarting(sess)
 	s.reportWorkDir(sess)
+	s.reportNewKeysNotice(sess, map[string][]ProxiedKey{})
 	return sess, nil
 }
 
@@ -632,6 +638,7 @@ func (s *Service) Destroy(ctx context.Context, id string) error {
 	}
 	s.previewCache.Delete(id)
 	s.forgetAgentState(id)
+	s.keysGivenAtAgentStart.Delete(id)
 	return nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -206,12 +207,18 @@ func (s *Service) proxiedKeyEnv(sess *Session, agent AgentSpec) []string {
 		s.logger.Warn("session: could not tell whether it shares the node's logins, so the agent starts without the node's API keys", "id", sess.ID, "err", err)
 	}
 	if !shares {
+		s.keysGivenAtAgentStart.Delete(sess.ID)
 		return nil
 	}
 	kept, err := s.proxiedKeysKept(agent)
 	if err != nil {
 		s.logger.Warn("session: could not read the node's API keys, so the agent starts without them", "id", sess.ID, "err", err)
 	}
+	given := make([]string, 0, len(kept))
+	for _, proxied := range kept {
+		given = append(given, proxied.Provider.ID)
+	}
+	s.keysGivenAtAgentStart.Store(sess.ID, given)
 	if len(kept) == 0 {
 		return nil
 	}
@@ -225,6 +232,52 @@ func (s *Service) proxiedKeyEnv(sess *Session, agent AgentSpec) []string {
 		"DEEPCOVE_KEY_PROXY_HOSTS=" + keyproxy.GuestHostsPath,
 		"DEEPCOVE_KEY_PROXY_CA=" + keyproxy.GuestCAPath,
 	}
+}
+
+// reportNewKeysNotice says which API keys the node got after this session's agent started. The agent
+// holds a stand-in only for the keys there were then, so it uses a later one once it is started again.
+// keptByAgent carries the keys the node keeps from one session to the next, so a list reads them once.
+func (s *Service) reportNewKeysNotice(sess *Session, keptByAgent map[string][]ProxiedKey) {
+	given, known := s.keysGivenAtAgentStart.Load(sess.ID)
+	if !known || sess.Status != StatusRunning {
+		return
+	}
+	agent, err := resolveAgent(sess.Agent)
+	if err != nil {
+		return
+	}
+	if shares, err := s.sharesNodeLogins(sess); err != nil || !shares {
+		return
+	}
+	kept, alreadyRead := keptByAgent[sess.Agent]
+	if !alreadyRead {
+		// A key that cannot be read is not one to announce, so the error is left to the next start to report.
+		kept, _ = s.proxiedKeysKept(agent)
+		keptByAgent[sess.Agent] = kept
+	}
+	var added []string
+	for _, proxied := range kept {
+		// The session's own key wins at every start, so a stop and start would not bring the node's.
+		if sess.Env[proxied.Env] == "" && !slices.Contains(given.([]string), proxied.Provider.ID) {
+			added = append(added, proxied.Provider.Name)
+		}
+	}
+	sess.NewKeysNotice = newKeysNotice(agent.DisplayName, added)
+}
+
+// newKeysNotice is the line for the session page, empty when no provider's key was added.
+func newKeysNotice(agentName string, providers []string) string {
+	if len(providers) == 0 {
+		return ""
+	}
+	named, verb, use := "A "+providers[0]+" key", "was", "it"
+	if strings.ContainsAny(providers[0][:1], "AEIOU") {
+		named = "An " + providers[0] + " key"
+	}
+	if last := len(providers) - 1; last > 0 {
+		named, verb, use = strings.Join(providers[:last], ", ")+" and "+providers[last]+" keys", "were", "them"
+	}
+	return fmt.Sprintf("%s %s added after %s started. Stop and start this session to use %s. Your conversation is kept.", named, verb, agentName, use)
 }
 
 // proxiedKeysKept are the agent's proxied keys the node keeps a key for now. Only those get a stand-in,

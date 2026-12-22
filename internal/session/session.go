@@ -80,9 +80,12 @@ type Session struct {
 	// failed. Read from the agent on the way out, never stored.
 	AgentState       AgentState `json:"agent_state,omitempty"`
 	AgentStateDetail string     `json:"agent_state_detail,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	LastActivityAt   time.Time  `json:"last_activity_at"`
+	// NewKeysNotice tells the user about API keys the node got after the agent started, which the agent
+	// only uses once the session is stopped and started. Filled on the way out, never stored.
+	NewKeysNotice  string    `json:"new_keys_notice,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	LastActivityAt time.Time `json:"last_activity_at"`
 
 	// Host is the node this session lives on. Set only by ListAggregated (fan-out); never persisted.
 	// nil on the single-session endpoints.
