@@ -7,8 +7,6 @@ export interface LoginChoice {
   detail: string;
   // Set when the row shows but cannot be picked yet, saying what is missing.
   unavailable?: string;
-  // Where the requests go, shown on the choice itself, like the LLM proxy's URL.
-  address?: string;
 }
 
 // Where the session runs decides its choices: one login for a whole workspace VM, or the machine's own
@@ -88,10 +86,15 @@ export function loginChoices(
       mode: 'llm_proxy',
       label: 'LLM proxy',
       detail: `${setup.proxyUrl} supplies the key.`,
-      address: setup.proxyUrl,
     });
   }
   return choices;
+}
+
+// takesWholeRow says whether a choice fills a row of the picker's two columns: the first of an odd number
+// does, so the last is not left alone in half a row.
+export function takesWholeRow(index: number, count: number): boolean {
+  return index === 0 && count % 2 === 1;
 }
 
 // The words in a choice's line that lead to where API keys are added.
