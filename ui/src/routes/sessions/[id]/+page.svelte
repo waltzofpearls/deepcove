@@ -33,6 +33,7 @@
   import { createConverter, FULLVIEW_FONT_SIZE } from '$lib/components/session/ansiToHtml';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Info from '@lucide/svelte/icons/info';
   import Settings from '@lucide/svelte/icons/settings';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import Maximize from '@lucide/svelte/icons/maximize';
@@ -742,6 +743,18 @@
 
   {#if session}
     <OtherAccountBanner {session} {host} />
+  {/if}
+
+  <!-- From the list poll, which keeps asking. The session loaded above is read once. A stop shows in
+       the list before the next poll does, so the status is checked too. -->
+  {#if listed?.new_keys_notice && listed.status === 'running'}
+    <div
+      class="flex items-start gap-2 border-b border-border bg-primary/5 px-4 py-2 text-sm"
+      role="status"
+    >
+      <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span>{listed.new_keys_notice}</span>
+    </div>
   {/if}
 
   <!-- Transient action-error banner. Action failures (start/stop/

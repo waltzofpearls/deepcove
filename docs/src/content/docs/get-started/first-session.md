@@ -59,11 +59,12 @@ sessions there. A login to any other provider stays in the session you made it i
 proxy if one is set up.
 
 In a VM, **Pi's shared keys and logins** also brings the Anthropic, OpenAI and Gemini keys you added for
-that machine in **Settings**, under **API keys**. Pi calls the provider as usual and deepcove puts the key
-on the request on its way out, so the key itself never enters the VM. Anything Pi runs in the session can
-make requests that use the key in the same way. A key or a login the session has of its own wins over the
-one from Settings. A Pi session that is already running uses a first key once you stop and start it.
-Remove a key in Settings and every Pi session stops using it at once.
+that machine in **Settings**, under **API keys**. Pi calls the provider as usual and deepcove puts the
+key on the request on its way out, so the key itself never enters the VM. Anything Pi runs in the session
+can make requests that use the key in the same way. A key or a login the session has of its own wins over
+the one from Settings. A Pi session that is already running uses a first key once you stop and start it,
+and the session says so above its terminal. Remove a key in Settings and every Pi session stops using it
+at once.
 
 ## Pick a size
 

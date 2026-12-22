@@ -359,6 +359,7 @@ func (s *Service) DeleteWorkspaceVM(ctx context.Context, withSessions bool) erro
 		}
 		s.previewCache.Delete(sess.ID)
 		s.forgetAgentState(sess.ID)
+		s.keysGivenAtAgentStart.Delete(sess.ID)
 		s.logger.Info("session deleted with the workspace vm", "id", sess.ID, "name", sess.Name)
 	}
 

@@ -304,6 +304,152 @@ func TestService_proxiedKeyEnv(t *testing.T) {
 	}
 }
 
+func TestService_reportNewKeysNotice(t *testing.T) {
+	const geminiAdded = "A Gemini key was added after Pi started. Stop and start this session to use it. Your conversation is kept."
+	cases := []struct {
+		name string
+		// keptAtStart are the providers the node keeps a key for when the agent starts.
+		keptAtStart []llmproxy.Provider
+		// neverStarted is a session whose agent this node did not start, as after the node restarts.
+		neverStarted bool
+		addedLater   []llmproxy.Provider
+		removedLater []llmproxy.Provider
+		// ownKeyEnv names a key the session brings itself, and ownKey is its value.
+		ownKeyEnv   string
+		ownKey      string
+		agent       string
+		modeAtStart LoginMode
+		// modeAtNextStart is set when the agent is started a second time before the keys change.
+		modeAtNextStart LoginMode
+		modeNow         LoginMode
+		status          Status
+		want            string
+	}{
+		{
+			name: "the first key ever, added while the agent runs", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent: "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning, want: geminiAdded,
+		},
+		{
+			name: "one more key, added while the agent runs", keptAtStart: []llmproxy.Provider{llmproxy.Anthropic},
+			addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent:      "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning, want: geminiAdded,
+		},
+		{
+			name: "nothing when the agent started with every key", keptAtStart: []llmproxy.Provider{llmproxy.Anthropic, llmproxy.Gemini},
+			agent: "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing once the added key is removed again", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			removedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent:        "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing for a key the agent started with and lost", keptAtStart: []llmproxy.Provider{llmproxy.Gemini},
+			removedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent:        "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing when this node did not start the agent", neverStarted: true, addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent: "pi", modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing for a stopped session", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent: "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusStopped,
+		},
+		{
+			name: "nothing when the agent started on its own login", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent: "pi", modeAtStart: LoginInSession, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing when the agent was started again on its own login", keptAtStart: []llmproxy.Provider{llmproxy.Anthropic},
+			addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent:      "pi", modeAtStart: LoginShared, modeAtNextStart: LoginInSession, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "nothing for a provider the session has its own key for", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			ownKeyEnv: "GEMINI_API_KEY", ownKey: "its-own-key",
+			agent: "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning,
+		},
+		{
+			name: "an empty key of its own counts as none, as it does when Pi starts", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			ownKeyEnv: "GEMINI_API_KEY",
+			agent:     "pi", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning, want: geminiAdded,
+		},
+		{
+			name: "nothing when the session is on its own login now", addedLater: []llmproxy.Provider{llmproxy.Gemini},
+			agent: "pi", modeAtStart: LoginShared, modeNow: LoginInSession, status: StatusRunning,
+		},
+		{
+			name: "nothing for an agent that takes its key another way", addedLater: []llmproxy.Provider{llmproxy.Anthropic},
+			agent: "claude", modeAtStart: LoginShared, modeNow: LoginShared, status: StatusRunning,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _, database := newTestService(t)
+			svc.SetAPIKeys(NewAPIKeyStore(database, testSealKey(t)))
+			for _, provider := range tc.keptAtStart {
+				keepAPIKey(t, svc, database, provider, "a-key")
+			}
+			sess := &Session{ID: "s1", Agent: tc.agent, LoginMode: tc.modeAtStart, Status: tc.status}
+			if tc.ownKeyEnv != "" {
+				sess.Env = map[string]string{tc.ownKeyEnv: tc.ownKey}
+			}
+			if !tc.neverStarted {
+				svc.proxiedKeyEnv(sess, agents[tc.agent])
+			}
+			if tc.modeAtNextStart != "" {
+				sess.LoginMode = tc.modeAtNextStart
+				svc.proxiedKeyEnv(sess, agents[tc.agent])
+			}
+			for _, provider := range tc.addedLater {
+				keepAPIKey(t, svc, database, provider, "a-key")
+			}
+			for _, provider := range tc.removedLater {
+				keepAPIKey(t, svc, database, provider, "")
+			}
+			sess.LoginMode = tc.modeNow
+			svc.reportNewKeysNotice(sess, map[string][]ProxiedKey{})
+			if sess.NewKeysNotice != tc.want {
+				t.Errorf("NewKeysNotice = %q, want %q", sess.NewKeysNotice, tc.want)
+			}
+		})
+	}
+}
+
+func TestNewKeysNotice(t *testing.T) {
+	cases := []struct {
+		name      string
+		providers []string
+		want      string
+	}{
+		{name: "no key added"},
+		{
+			name: "one key", providers: []string{"Gemini"},
+			want: "A Gemini key was added after Pi started. Stop and start this session to use it. Your conversation is kept.",
+		},
+		{
+			name: "a name that starts with a vowel", providers: []string{"OpenAI API"},
+			want: "An OpenAI API key was added after Pi started. Stop and start this session to use it. Your conversation is kept.",
+		},
+		{
+			name: "two keys", providers: []string{"OpenAI", "Gemini"},
+			want: "OpenAI and Gemini keys were added after Pi started. Stop and start this session to use them. Your conversation is kept.",
+		},
+		{
+			name: "three keys", providers: []string{"Anthropic", "OpenAI", "Gemini"},
+			want: "Anthropic, OpenAI and Gemini keys were added after Pi started. Stop and start this session to use them. Your conversation is kept.",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := newKeysNotice("Pi", tc.providers); got != tc.want {
+				t.Errorf("newKeysNotice = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLLMProxyEndpoints(t *testing.T) {
 	svc, _, _, database := newTestService(t)
 	svc.SetLLMProxyStore(NewDuckDBLLMProxyStore(database, testSealKey(t)))

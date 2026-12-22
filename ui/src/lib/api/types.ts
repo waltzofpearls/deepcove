@@ -23,6 +23,8 @@ export interface Session {
   agent_state?: AgentState;
   // What the agent waits for, or what failed.
   agent_state_detail?: string;
+  // API keys the node got after the agent started, as a line to show. Absent when there are none.
+  new_keys_notice?: string;
   env: Record<string, string> | null;
   // The user's folders shared into the sandbox. The agent's /root
   // home is NOT included, because deepcove manages it, not the user.
