@@ -94,6 +94,8 @@ build-darwin-arm64: build-ui ## Build a darwin/arm64 binary into dist/
 	@mkdir -p dist/darwin-arm64
 	@$(MAKE) --no-print-directory guest-init GUEST_ARCH=arm64
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
+		CC="clang -arch arm64" \
+		CXX="clang++ -arch arm64" \
 		go build -ldflags '$(LDFLAGS_NATIVE)' \
 		-o dist/darwin-arm64/deepcove ./cmd/deepcove
 	@$(MAKE) --no-print-directory sign-darwin ARCH=arm64

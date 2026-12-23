@@ -16,13 +16,13 @@ jobs:
         include:
           - os: darwin
             arch: arm64
-            runner: macos-latest
+            runner: macos-26-intel
           - os: darwin
             arch: amd64
-            runner: macos-latest
+            runner: macos-26-intel
           - os: windows
             arch: amd64
-            runner: macos-latest
+            runner: ubuntu-latest
             mingw: true
           - os: linux
             arch: amd64
@@ -48,8 +48,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # Homebrew's mingw, as on a Mac. Ubuntu's own is older than what the DuckDB library needs.
       - if: matrix.mingw
-        run: brew list mingw-w64 >/dev/null 2>&1 || brew install mingw-w64
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install mingw-w64
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: make build-${{ matrix.os }}-${{ matrix.arch }}
       - run: make package OS=${{ matrix.os }} ARCH=${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
@@ -57,3 +61,17 @@ jobs:
           name: deepcove-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/release/*
           retention-days: 7
+
+  run-on-windows:
+    name: run the windows build
+    needs: build
+    if: ${{ always() }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: deepcove-windows-amd64
+      - shell: pwsh
+        run: |
+          Expand-Archive -Path (Get-ChildItem *.zip).FullName -DestinationPath out
+          .\out\deepcove.exe version
