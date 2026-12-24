@@ -44,10 +44,17 @@ jobs:
       - if: matrix.os != 'linux'
         working-directory: ui
         run: npm ci
-      - uses: actions/setup-go@v7
+      - id: setup-go
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.setup-go.outputs.GOCACHE }}
+            ${{ steps.setup-go.outputs.GOMODCACHE }}
+          key: go-build-${{ matrix.os }}-${{ matrix.arch }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}
       # Homebrew's mingw, as on a Mac. Ubuntu's own is older than what the DuckDB library needs.
       - if: matrix.mingw
         run: |
