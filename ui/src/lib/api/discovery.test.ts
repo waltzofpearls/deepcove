@@ -18,6 +18,7 @@ function node(over: Partial<NodeStatus> = {}): NodeStatus {
     userId: 'u1',
     online: true,
     self: false,
+    protocol: '',
     ...over,
   };
 }
