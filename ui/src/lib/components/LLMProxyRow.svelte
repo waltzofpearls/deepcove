@@ -206,7 +206,9 @@
       {node.online ? "Can't reach this node" : 'Offline'}
     </p>
   {:else if saved === null}
-    <p class="text-xs sm:pt-6" class:text-destructive={!!loadError}>{loadError || 'Loading…'}</p>
+    <p class={['text-xs sm:pt-6', { 'text-destructive': !!loadError }]}>
+      {loadError || 'Loading…'}
+    </p>
   {:else}
     <div class="flex min-w-0 flex-col gap-3">
       <div class="flex flex-col gap-1.5">
@@ -240,7 +242,7 @@
         {:else}
           <div class="overflow-hidden rounded-lg border border-border">
             {#each rows as row (row.id)}
-              {@const error = rowError(row)}
+              {const error = $derived(rowError(row))}
               <div
                 class={[
                   'flex flex-col gap-1.5 px-3 py-2 not-first:border-t not-first:border-border',

@@ -164,10 +164,14 @@
           {#each themes as t (t.value)}
             <button
               onclick={() => setMode(t.value)}
-              class="rounded px-3 py-1 text-xs font-medium transition-colors"
-              class:bg-secondary={userPrefersMode.current === t.value}
-              class:text-foreground={userPrefersMode.current === t.value}
-              class:text-muted-foreground={userPrefersMode.current !== t.value}
+              class={[
+                'rounded px-3 py-1 text-xs font-medium transition-colors',
+                {
+                  'bg-secondary': userPrefersMode.current === t.value,
+                  'text-foreground': userPrefersMode.current === t.value,
+                  'text-muted-foreground': userPrefersMode.current !== t.value,
+                },
+              ]}
             >
               {t.label}
             </button>

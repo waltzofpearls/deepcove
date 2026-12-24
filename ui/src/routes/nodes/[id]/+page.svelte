@@ -98,9 +98,10 @@
     <div class="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span class="flex items-center gap-1.5">
         <span
-          class="size-2 rounded-full"
-          class:bg-green-500={node.online}
-          class:bg-muted-foreground={!node.online}
+          class={[
+            'size-2 rounded-full',
+            { 'bg-green-500': node.online, 'bg-muted-foreground': !node.online },
+          ]}
           aria-hidden="true"
         ></span>
         {node.online ? 'online' : 'offline'}

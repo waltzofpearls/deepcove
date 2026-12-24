@@ -259,10 +259,14 @@
     {/if}
     {#if html}
       <div
-        class="ansi-card absolute inset-0 flex overflow-hidden p-2"
-        class:items-end={pinBottom}
-        class:items-start={!pinBottom}
-        class:opacity-40={session.status !== 'running'}
+        class={[
+          'ansi-card absolute inset-0 flex overflow-hidden p-2',
+          {
+            'items-end': pinBottom,
+            'items-start': !pinBottom,
+            'opacity-40': session.status !== 'running',
+          },
+        ]}
       >
         <div
           bind:this={body}

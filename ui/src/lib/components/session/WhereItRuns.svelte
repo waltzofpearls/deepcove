@@ -84,7 +84,7 @@
 </script>
 
 {#if !isOpen && picked}
-  {@const copy = placeCopy[picked.place]}
+  {const copy = $derived(placeCopy[picked.place])}
   <div class="flex items-center gap-3 rounded-lg border border-border bg-secondary/40 px-3.5 py-3">
     <span
       class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"
@@ -147,8 +147,8 @@
       <fieldset class="space-y-2">
         <legend class="mb-2 text-[13px] text-muted-foreground">How safe</legend>
         {#each tiles as tile (tile.place)}
-          {@const copy = placeCopy[tile.place]}
-          {@const selected = tile.place === picked?.place}
+          {const copy = $derived(placeCopy[tile.place])}
+          {const selected = $derived(tile.place === picked?.place)}
           <div
             class={cn(
               'rounded-lg border transition-colors',

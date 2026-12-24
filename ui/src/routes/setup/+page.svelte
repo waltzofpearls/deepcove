@@ -156,9 +156,10 @@
       {#each steps as label, i (label)}
         <div class="flex flex-1 flex-col gap-1.5">
           <div
-            class="h-1 rounded-full transition-colors"
-            class:bg-primary={i <= step}
-            class:bg-secondary={i > step}
+            class={[
+              'h-1 rounded-full transition-colors',
+              { 'bg-primary': i <= step, 'bg-secondary': i > step },
+            ]}
           ></div>
           <span class="text-[10px] {i === step ? 'text-foreground' : 'text-muted-foreground'}">
             {label}

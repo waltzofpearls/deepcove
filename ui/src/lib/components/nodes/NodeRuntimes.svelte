@@ -368,10 +368,14 @@
           <div class="flex-1"></div>
           <div class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             <span
-              class="size-2 rounded-full"
-              class:bg-green-500={view.reachable}
-              class:bg-muted-foreground={view.missing}
-              class:bg-destructive={!view.reachable && !view.missing}
+              class={[
+                'size-2 rounded-full',
+                {
+                  'bg-green-500': view.reachable,
+                  'bg-muted-foreground': view.missing,
+                  'bg-destructive': !view.reachable && !view.missing,
+                },
+              ]}
               aria-hidden="true"
             ></span>
             {#if view.missing}

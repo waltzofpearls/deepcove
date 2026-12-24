@@ -1171,10 +1171,14 @@
                   <Label>Image</Label>
                   <div class="space-y-2 rounded-md border border-border p-3">
                     <label
-                      class="flex items-start gap-2.5 text-sm"
-                      class:cursor-pointer={selectedAgent?.sandboxed.official_image}
-                      class:cursor-not-allowed={!selectedAgent?.sandboxed.official_image}
-                      class:opacity-60={!selectedAgent?.sandboxed.official_image}
+                      class={[
+                        'flex items-start gap-2.5 text-sm',
+                        {
+                          'cursor-pointer': selectedAgent?.sandboxed.official_image,
+                          'cursor-not-allowed': !selectedAgent?.sandboxed.official_image,
+                          'opacity-60': !selectedAgent?.sandboxed.official_image,
+                        },
+                      ]}
                     >
                       <input
                         type="radio"

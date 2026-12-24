@@ -3,6 +3,9 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
+  compilerOptions: {
+    warningFilter: (warning) => !warning.filename?.includes('.svelte-kit/generated/'),
+  },
   preprocess: vitePreprocess(),
 
   kit: {
