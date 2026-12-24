@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api } from '$lib/api/client';
-  import type { ConnectStatus } from '$lib/api/types';
+  import { api } from '#lib/api/client.ts';
+  import type { ConnectStatus } from '#lib/api/types.ts';
   import {
     AlertDialog,
     AlertDialogContent,
@@ -9,15 +9,15 @@
     AlertDialogDescription,
     AlertDialogFooter,
     AlertDialogCancel,
-  } from '$lib/components/ui/alert-dialog';
-  import { Button } from '$lib/components/ui/button';
+  } from '#lib/components/ui/alert-dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
-  import TailscaleLogo from '$lib/components/TailscaleLogo.svelte';
+  } from '#lib/components/ui/tooltip/index.ts';
+  import TailscaleLogo from '#lib/components/TailscaleLogo.svelte';
   import Info from '@lucide/svelte/icons/info';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import Copy from '@lucide/svelte/icons/copy';

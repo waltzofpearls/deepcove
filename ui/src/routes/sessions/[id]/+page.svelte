@@ -2,10 +2,10 @@
   import { untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { api, ApiError } from '$lib/api/client';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import type { Session, SessionHost, SessionPreview } from '$lib/api/types';
-  import { Button } from '$lib/components/ui/button';
+  import { api, ApiError } from '#lib/api/client.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import type { Session, SessionHost, SessionPreview } from '#lib/api/types.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     AlertDialog,
     AlertDialogAction,
@@ -15,22 +15,22 @@
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-  } from '$lib/components/ui/alert-dialog';
+  } from '#lib/components/ui/alert-dialog/index.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
-  import Terminal from '$lib/components/session/Terminal.svelte';
-  import StatusIndicator from '$lib/components/session/StatusIndicator.svelte';
-  import SessionTags from '$lib/components/session/SessionTags.svelte';
-  import { shortSessionName } from '$lib/util/sessionName';
-  import SessionSettingsDialog from '$lib/components/session/SessionSettingsDialog.svelte';
-  import SessionFolderNote from '$lib/components/session/SessionFolderNote.svelte';
-  import OtherAccountBanner from '$lib/components/session/OtherAccountBanner.svelte';
-  import ModeToggle, { type SessionMode } from '$lib/components/session/ModeToggle.svelte';
-  import { createConverter, FULLVIEW_FONT_SIZE } from '$lib/components/session/ansiToHtml';
+  } from '#lib/components/ui/tooltip/index.ts';
+  import Terminal from '#lib/components/session/Terminal.svelte';
+  import StatusIndicator from '#lib/components/session/StatusIndicator.svelte';
+  import SessionTags from '#lib/components/session/SessionTags.svelte';
+  import { shortSessionName } from '#lib/util/sessionName.ts';
+  import SessionSettingsDialog from '#lib/components/session/SessionSettingsDialog.svelte';
+  import SessionFolderNote from '#lib/components/session/SessionFolderNote.svelte';
+  import OtherAccountBanner from '#lib/components/session/OtherAccountBanner.svelte';
+  import ModeToggle, { type SessionMode } from '#lib/components/session/ModeToggle.svelte';
+  import { createConverter, FULLVIEW_FONT_SIZE } from '#lib/components/session/ansiToHtml.ts';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Info from '@lucide/svelte/icons/info';
@@ -156,13 +156,9 @@
   // the goto drops the param and the guard then short-circuits.
   $effect(() => {
     if (!isWide && page.url.searchParams.get('mode') === 'split') {
-      const url = new URL(page.url);
+      const url = new URL(page.url.href);
       url.searchParams.delete('mode');
-      goto(url.pathname + url.search, {
-        replaceState: true,
-        keepFocus: true,
-        noScroll: true,
-      });
+      goto(url.pathname + url.search, { replace: true, reset: false });
     }
   });
 
@@ -252,17 +248,13 @@
   async function switchMode(next: SessionMode): Promise<void> {
     if (!session) return;
     actionError = null;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     if (next === 'agent') {
       url.searchParams.delete('mode');
     } else {
       url.searchParams.set('mode', next);
     }
-    goto(url.pathname + url.search, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
+    goto(url.pathname + url.search, { replace: true, reset: false });
   }
   // Cached last preview, so a session that is not running shows a dimmed snapshot of where it got to
   // rather than an empty pane.

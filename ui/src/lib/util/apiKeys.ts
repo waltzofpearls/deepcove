@@ -1,4 +1,4 @@
-import type { ProviderKey } from '$lib/api/types';
+import type { ProviderKey } from '#lib/api/types.ts';
 
 // agentNames lists the agents that can log in with a provider's key, as "Claude Code, Codex and Pi".
 export function agentNames(agents: string[]): string {

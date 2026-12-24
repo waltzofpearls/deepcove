@@ -1,6 +1,6 @@
-// Small display formatters shared across components. Lives at $lib
-// root (not $lib/utils) so consumers can `import { ageOf, shortId }
-// from '$lib/format'` without colliding with shadcn's cn() helper.
+// Small display formatters shared across components. Lives at #lib
+// root (not #lib/utils) so consumers can `import { ageOf, shortId }
+// from '#lib/format.ts'` without colliding with shadcn's cn() helper.
 
 // ageOf converts an ISO timestamp to a compact "Ns/Nm/Nh/Nd" suffix
 // for the "last active" column. Returns "0s" for future timestamps

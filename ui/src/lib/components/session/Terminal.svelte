@@ -10,29 +10,34 @@
   // still starting up (typical after a stop → start cycle, where the guest runs its setup again), so
   // retry quickly a handful of times. A socket that worked and then dropped means the
   // server went away, so wait for the session to be up again and attach from scratch. See
-  // $lib/util/reconnect.
+  // #lib/util/reconnect.
 
   import '@xterm/xterm/css/xterm.css';
   import { flushSync, untrack } from 'svelte';
   import type { Terminal as XTerm } from '@xterm/xterm';
-  import { terminalColorPalette } from '$lib/util/terminalColorPalette';
-  import { api } from '$lib/api/client';
-  import { moveTouchScroll, startTouchScroll, wheelSteps, type TouchScroll } from '$lib/util/wheel';
+  import { terminalColorPalette } from '#lib/util/terminalColorPalette.ts';
+  import { api } from '#lib/api/client.ts';
+  import {
+    moveTouchScroll,
+    startTouchScroll,
+    wheelSteps,
+    type TouchScroll,
+  } from '#lib/util/wheel.ts';
   import {
     isSearchShortcut,
     searchMessage,
     searchReply,
     type SearchDirection,
-  } from '$lib/util/terminalSearch';
+  } from '#lib/util/terminalSearch.ts';
   import TerminalSearch from './TerminalSearch.svelte';
-  import { reconnectAction } from '$lib/util/reconnect';
-  import type { DeepcoveSocket } from '$lib/api/transport';
-  import type { BootstrapStatus, SessionHost } from '$lib/api/types';
+  import { reconnectAction } from '#lib/util/reconnect.ts';
+  import type { DeepcoveSocket } from '#lib/api/transport.ts';
+  import type { BootstrapStatus, SessionHost } from '#lib/api/types.ts';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Check from '@lucide/svelte/icons/check';
   import MobileKeyBar from './MobileKeyBar.svelte';
-  import { onScreenKeyboard } from '$lib/stores/onScreenKeyboard.svelte';
+  import { onScreenKeyboard } from '#lib/stores/onScreenKeyboard.svelte.ts';
   import {
     mobileKeySequence,
     nextCtrlState,
@@ -40,7 +45,7 @@
     withCtrl,
     type CtrlState,
     type MobileKey,
-  } from '$lib/util/mobileKeyBar';
+  } from '#lib/util/mobileKeyBar.ts';
 
   // tmuxWindow optionally targets a specific tmux window in the
   // session. Omit/undefined → follow the session's current window

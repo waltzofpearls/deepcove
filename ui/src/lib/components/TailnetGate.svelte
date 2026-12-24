@@ -3,9 +3,9 @@
   // running. The dashboard is never mounted until then, so an expired/invalid
   // session lands on the login view without flashing the app. The layout only
   // renders this while `transport.mode === 'wasm' && phase !== 'running'`.
-  import { ensureTailnet, tailnetAuth } from '$lib/api/wasm';
-  import { discoveryRequired } from '$lib/api/transport';
-  import { discovery } from '$lib/stores/discovery.svelte';
+  import { ensureTailnet, tailnetAuth } from '#lib/api/wasm.ts';
+  import { discoveryRequired } from '#lib/api/transport.ts';
+  import { discovery } from '#lib/stores/discovery.svelte.ts';
   import Logo from './layout/Logo.svelte';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';

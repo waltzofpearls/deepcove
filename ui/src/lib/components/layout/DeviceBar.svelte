@@ -7,9 +7,9 @@
   // node.
   // Not signed in → the chip shows the type label and clicking opens a sign-in dialog. Signed in → it
   // shows the node's name with the type as a footnote, and clicking opens an info dialog.
-  import { transport } from '$lib/api/transport';
-  import { connect } from '$lib/stores/connect.svelte';
-  import { api } from '$lib/api/client';
+  import { transport } from '#lib/api/transport.ts';
+  import { connect } from '#lib/stores/connect.svelte.ts';
+  import { api } from '#lib/api/client.ts';
   import {
     ensureTailnet,
     tailnetAuth,
@@ -17,14 +17,14 @@
     wasmHostname,
     clearWebNodeSignIn,
     type WebNodeInfo,
-  } from '$lib/api/wasm';
+  } from '#lib/api/wasm.ts';
   import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
     DialogDescription,
-  } from '$lib/components/ui/dialog';
+  } from '#lib/components/ui/dialog/index.ts';
   import {
     AlertDialog,
     AlertDialogContent,
@@ -34,10 +34,10 @@
     AlertDialogFooter,
     AlertDialogCancel,
     AlertDialogAction,
-  } from '$lib/components/ui/alert-dialog';
-  import { Button } from '$lib/components/ui/button';
-  import { openConnectingTab } from '$lib/signin';
-  import { machineName } from '$lib/util/tailnet';
+  } from '#lib/components/ui/alert-dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { openConnectingTab } from '#lib/signin.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
   import Server from '@lucide/svelte/icons/server';
   import Globe from '@lucide/svelte/icons/globe';
   import ExternalLink from '@lucide/svelte/icons/external-link';

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Session } from '$lib/api/types';
-  import { RUNTIME_SANDBOXLESS } from '$lib/util/runtime';
+  import type { Session } from '#lib/api/types.ts';
+  import { RUNTIME_SANDBOXLESS } from '#lib/util/runtime.ts';
 
   // What destroying a sandboxless session does to files on the machine. It has no sandbox, so this is
   // the one runtime where deleting a session could reach real work.

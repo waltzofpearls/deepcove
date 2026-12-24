@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { SessionHost } from '$lib/api/types';
+  import type { SessionHost } from '#lib/api/types.ts';
   // Downloads whatever a runtime is missing, then tells the page to refresh. The runtime is usable as
   // soon as this finishes, so there is deliberately no "restart deepcove" instruction anywhere here.
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
-  import { Button } from '$lib/components/ui/button';
+  import { api } from '#lib/api/client.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import Download from '@lucide/svelte/icons/download';
   import Loader2 from '@lucide/svelte/icons/loader-2';
 

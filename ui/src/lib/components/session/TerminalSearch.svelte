@@ -3,7 +3,7 @@
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
-  import { searchKeyAction, type SearchDirection } from '$lib/util/terminalSearch';
+  import { searchKeyAction, type SearchDirection } from '#lib/util/terminalSearch.ts';
 
   let {
     problem,

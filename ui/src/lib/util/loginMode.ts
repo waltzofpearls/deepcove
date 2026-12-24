@@ -1,4 +1,4 @@
-import type { Agent, LoginMode } from '$lib/api/types';
+import type { Agent, LoginMode } from '#lib/api/types.ts';
 
 // LoginChoice is one row of the login picker.
 export interface LoginChoice {

@@ -1,16 +1,16 @@
 <script lang="ts">
   // One node's row in the API keys card. The keys live on that node, so every read and save goes to it.
   import { untrack } from 'svelte';
-  import { api, ApiError } from '$lib/api/client';
-  import { nodeHost } from '$lib/api/sessions';
-  import { apiKeyChanges } from '$lib/stores/apiKeys.svelte';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { usePolling } from '$lib/polling';
-  import ApiKeyDialog from '$lib/components/ApiKeyDialog.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { keyFor, keyStatus } from '$lib/util/apiKeys';
-  import { machineName } from '$lib/util/tailnet';
-  import type { NodeInfo, ProviderKey } from '$lib/api/types';
+  import { api, ApiError } from '#lib/api/client.ts';
+  import { nodeHost } from '#lib/api/sessions.ts';
+  import { apiKeyChanges } from '#lib/stores/apiKeys.svelte.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import ApiKeyDialog from '#lib/components/ApiKeyDialog.svelte';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { keyFor, keyStatus } from '#lib/util/apiKeys.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
+  import type { NodeInfo, ProviderKey } from '#lib/api/types.ts';
 
   let {
     node,

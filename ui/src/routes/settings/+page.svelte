@@ -1,18 +1,18 @@
 <script lang="ts">
   import { mode, setMode, userPrefersMode } from 'mode-watcher';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { api } from '$lib/api/client';
-  import TailnetConnect from '$lib/components/TailnetConnect.svelte';
-  import AgentLoginCard from '$lib/components/AgentLoginCard.svelte';
-  import ApiKeysCard from '$lib/components/ApiKeysCard.svelte';
-  import LLMProxyRow from '$lib/components/LLMProxyRow.svelte';
-  import { discoveryRequired } from '$lib/api/transport';
-  import { discovery } from '$lib/stores/discovery.svelte';
-  import { usePolling } from '$lib/polling';
-  import { hasLoginSettings } from '$lib/util/loginMode';
-  import type { Agent, NodeInfo } from '$lib/api/types';
-  import { Button } from '$lib/components/ui/button';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { api } from '#lib/api/client.ts';
+  import TailnetConnect from '#lib/components/TailnetConnect.svelte';
+  import AgentLoginCard from '#lib/components/AgentLoginCard.svelte';
+  import ApiKeysCard from '#lib/components/ApiKeysCard.svelte';
+  import LLMProxyRow from '#lib/components/LLMProxyRow.svelte';
+  import { discoveryRequired } from '#lib/api/transport.ts';
+  import { discovery } from '#lib/stores/discovery.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import { hasLoginSettings } from '#lib/util/loginMode.ts';
+  import type { Agent, NodeInfo } from '#lib/api/types.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
@@ -23,7 +23,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
+  } from '#lib/components/ui/tooltip/index.ts';
 
   // One login card for each agent whose login deepcove can share or that can log in with an API key.
   let loginAgents = $state<Agent[]>([]);

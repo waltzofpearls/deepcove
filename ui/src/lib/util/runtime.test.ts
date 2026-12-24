@@ -1,4 +1,4 @@
-import type { RuntimesInfo, Session } from '$lib/api/types';
+import type { RuntimesInfo, Session } from '#lib/api/types.ts';
 import { describe, it, expect } from 'vitest';
 import {
   RUNTIME_APPLEVF,

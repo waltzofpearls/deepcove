@@ -1,7 +1,7 @@
 <script lang="ts">
   // The keys an on-screen keyboard lacks, under the terminal on phones and tablets. It stays up with the
   // keyboard closed, so picking from an agent's menu takes arrows and Enter, and no typing.
-  import type { CtrlState, MobileKey } from '$lib/util/mobileKeyBar';
+  import type { CtrlState, MobileKey } from '#lib/util/mobileKeyBar.ts';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowLeftToLine from '@lucide/svelte/icons/arrow-left-to-line';

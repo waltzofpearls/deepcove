@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { SessionResources, VMLimits } from '$lib/api/types';
-  import { Label } from '$lib/components/ui/label';
+  import type { SessionResources, VMLimits } from '#lib/api/types.ts';
+  import { Label } from '#lib/components/ui/label/index.ts';
   import {
     changeCustomVMSize,
     customVMMaxGB,
@@ -11,7 +11,7 @@
     VM_DEFAULT_CPU,
     VM_DEFAULT_MEMORY_MB,
     type VMSizeCard,
-  } from '$lib/util/vmSize';
+  } from '#lib/util/vmSize.ts';
 
   let {
     title,

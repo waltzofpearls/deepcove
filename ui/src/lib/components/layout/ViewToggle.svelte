@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
-  import { preferences } from '$lib/stores/preferences.svelte';
+  } from '#lib/components/ui/tooltip/index.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import List from '@lucide/svelte/icons/list';
 

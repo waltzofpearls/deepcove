@@ -1,16 +1,16 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { api } from '$lib/api/client';
-  import { usePolling } from '$lib/polling';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { discovery } from '$lib/stores/discovery.svelte';
-  import { discoveryRequired } from '$lib/api/transport';
-  import { nodeHost } from '$lib/api/sessions';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { machineName } from '$lib/util/tailnet';
-  import NodeRuntimes from '$lib/components/nodes/NodeRuntimes.svelte';
-  import { Button } from '$lib/components/ui/button';
-  import type { NodeInfo } from '$lib/api/types';
+  import { api } from '#lib/api/client.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { discovery } from '#lib/stores/discovery.svelte.ts';
+  import { discoveryRequired } from '#lib/api/transport.ts';
+  import { nodeHost } from '#lib/api/sessions.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
+  import NodeRuntimes from '#lib/components/nodes/NodeRuntimes.svelte';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import type { NodeInfo } from '#lib/api/types.ts';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';

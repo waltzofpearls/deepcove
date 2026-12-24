@@ -6,10 +6,10 @@
 // Cadence is adaptive. We poll fast while nothing can host a session so
 // the banner clears promptly once something can, and slow when healthy.
 
-import { api, preflightTimeoutMs } from '$lib/api/client';
-import type { RuntimesInfo } from '$lib/api/types';
-import { usePolling } from '$lib/polling';
-import { usableRuntimes } from '$lib/util/runtime';
+import { api, preflightTimeoutMs } from '#lib/api/client.ts';
+import type { RuntimesInfo } from '#lib/api/types.ts';
+import { usePolling } from '#lib/polling.ts';
+import { usableRuntimes } from '#lib/util/runtime.ts';
 
 const HEALTHY_MS = 30_000;
 const UNHEALTHY_MS = 5_000;

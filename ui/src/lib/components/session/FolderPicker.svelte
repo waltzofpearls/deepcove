@@ -5,12 +5,12 @@
     DialogDescription,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { api, ApiError } from '$lib/api/client';
-  import type { FsEntry, SessionHost } from '$lib/api/types';
-  import { pickerQuery } from '$lib/util/path';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { api, ApiError } from '#lib/api/client.ts';
+  import type { FsEntry, SessionHost } from '#lib/api/types.ts';
+  import { pickerQuery } from '#lib/util/path.ts';
   import Folder from '@lucide/svelte/icons/folder';
   import House from '@lucide/svelte/icons/house';
   import CornerLeftUp from '@lucide/svelte/icons/corner-left-up';

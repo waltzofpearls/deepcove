@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { cn } from '$lib/utils';
-  import { Label } from '$lib/components/ui/label';
-  import RuntimeSetupButton from '$lib/components/RuntimeSetupButton.svelte';
-  import type { NodeInfo, SessionHost } from '$lib/api/types';
-  import { runtimePlaceLabel, type RuntimePlace, type RuntimeTile } from '$lib/util/runtime';
+  import { cn } from '#lib/utils.ts';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import RuntimeSetupButton from '#lib/components/RuntimeSetupButton.svelte';
+  import type { NodeInfo, SessionHost } from '#lib/api/types.ts';
+  import { runtimePlaceLabel, type RuntimePlace, type RuntimeTile } from '#lib/util/runtime.ts';
   import Shield from '@lucide/svelte/icons/shield';
   import Layers from '@lucide/svelte/icons/layers';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';

@@ -1,4 +1,4 @@
-import type { Session } from '$lib/api/types';
+import type { Session } from '#lib/api/types.ts';
 
 // How often sessions are polled while one may change any moment, so a finished turn shows within 2s.
 export const busyPollIntervalMs = 2_000;

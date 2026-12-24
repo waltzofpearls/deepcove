@@ -7,26 +7,26 @@
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { api } from '$lib/api/client';
-  import type { SessionResources } from '$lib/api/types';
-  import { preflight } from '$lib/stores/preflight.svelte';
-  import { connect } from '$lib/stores/connect.svelte';
-  import { isSetupDone, markSetupDone, setConnectSkipped } from '$lib/setup';
-  import { openConnectingTab } from '$lib/signin';
-  import { NEW_SESSION_CTX } from '$lib/context';
+  import { api } from '#lib/api/client.ts';
+  import type { SessionResources } from '#lib/api/types.ts';
+  import { preflight } from '#lib/stores/preflight.svelte.ts';
+  import { connect } from '#lib/stores/connect.svelte.ts';
+  import { isSetupDone, markSetupDone, setConnectSkipped } from '#lib/setup.ts';
+  import { openConnectingTab } from '#lib/signin.ts';
+  import { NEW_SESSION_CTX } from '#lib/context.ts';
   import {
     bootsVMs,
     runtimeLabel,
     runtimeMissingReason,
     runtimeSetUpByDeepcove,
-  } from '$lib/util/runtime';
-  import RuntimeSetupButton from '$lib/components/RuntimeSetupButton.svelte';
-  import WorkspaceVMFields from '$lib/components/session/WorkspaceVMFields.svelte';
-  import { looksLikePath } from '$lib/util/path';
-  import { DEFAULT_VM_SIZE } from '$lib/util/vmSize';
-  import { Button } from '$lib/components/ui/button';
-  import Logo from '$lib/components/layout/Logo.svelte';
-  import TailscaleLogo from '$lib/components/TailscaleLogo.svelte';
+  } from '#lib/util/runtime.ts';
+  import RuntimeSetupButton from '#lib/components/RuntimeSetupButton.svelte';
+  import WorkspaceVMFields from '#lib/components/session/WorkspaceVMFields.svelte';
+  import { looksLikePath } from '#lib/util/path.ts';
+  import { DEFAULT_VM_SIZE } from '#lib/util/vmSize.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import Logo from '#lib/components/layout/Logo.svelte';
+  import TailscaleLogo from '#lib/components/TailscaleLogo.svelte';
   import Server from '@lucide/svelte/icons/server';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';

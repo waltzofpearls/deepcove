@@ -1,13 +1,13 @@
 <script lang="ts">
   import Box from '@lucide/svelte/icons/box';
   import ShieldOff from '@lucide/svelte/icons/shield-off';
-  import { bootsVMs, runtimeHint, runtimeLabel, RUNTIME_SANDBOXLESS } from '$lib/util/runtime';
+  import { bootsVMs, runtimeHint, runtimeLabel, RUNTIME_SANDBOXLESS } from '#lib/util/runtime.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
+  } from '#lib/components/ui/tooltip/index.ts';
 
   // Where a session runs, sat alongside the agent tag. Worth surfacing because
   // the isolation boundary changes what a session can do: a VM has its own kernel and sees only the

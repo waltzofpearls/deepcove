@@ -6,9 +6,9 @@
 // Only meaningful in connected/local (direct) mode, the node's own tailnet connection. Web node
 // (wasm) mode is a thin client with no /api/connect of its own, so the topbar doesn't poll this there.
 
-import { api } from '$lib/api/client';
-import type { ConnectStatus } from '$lib/api/types';
-import { usePolling } from '$lib/polling';
+import { api } from '#lib/api/client.ts';
+import type { ConnectStatus } from '#lib/api/types.ts';
+import { usePolling } from '#lib/polling.ts';
 
 const RUNNING_MS = 15_000;
 const PENDING_MS = 2_500;

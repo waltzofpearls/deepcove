@@ -1,15 +1,15 @@
 <script lang="ts">
-  import type { Session } from '$lib/api/types';
-  import { sessions } from '$lib/stores/sessions.svelte';
+  import type { Session } from '#lib/api/types.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
-  import RuntimeBadge from '$lib/components/session/RuntimeBadge.svelte';
-  import { agentBadgeClass } from '$lib/util/agentBadge';
-  import { cn } from '$lib/utils';
+  } from '#lib/components/ui/tooltip/index.ts';
+  import RuntimeBadge from '#lib/components/session/RuntimeBadge.svelte';
+  import { agentBadgeClass } from '#lib/util/agentBadge.ts';
+  import { cn } from '#lib/utils.ts';
   import Bot from '@lucide/svelte/icons/bot';
   import Globe from '@lucide/svelte/icons/globe';
   import Waypoints from '@lucide/svelte/icons/waypoints';

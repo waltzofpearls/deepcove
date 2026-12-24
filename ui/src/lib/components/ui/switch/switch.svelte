@@ -4,7 +4,7 @@
 	// and the track never changed colour. The off track and the knob are also our own colours: one knob
 	// for both states, and a grey that reads against either theme. Re-adding this file undoes both.
 	import { Switch as SwitchPrimitive } from "bits-ui";
-	import { cn, type WithoutChildrenOrChild } from "$lib/utils.js";
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {
 		ref = $bindable(null),

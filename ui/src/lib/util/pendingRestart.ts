@@ -1,4 +1,4 @@
-import type { SessionResources, SharedFolder, VMSize } from '$lib/api/types';
+import type { SessionResources, SharedFolder, VMSize } from '#lib/api/types.ts';
 import { formatRunningSize, runsAtSize } from './vmSize';
 
 // A running VM keeps the settings it booted with. These report a saved setting it only picks up when it

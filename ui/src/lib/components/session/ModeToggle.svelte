@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from '$lib/utils';
+  import { cn } from '#lib/utils.ts';
 
   // SessionMode is the user-facing concept of "what am I looking at?"
   //   agent  → the tmux window where the coding agent runs (main)

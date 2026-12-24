@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Settings card for API keys: a row for each of your nodes, a column for each model provider.
-  import ApiKeysRow from '$lib/components/ApiKeysRow.svelte';
-  import { agentNames } from '$lib/util/apiKeys';
-  import type { NodeInfo, ProviderKey } from '$lib/api/types';
+  import ApiKeysRow from '#lib/components/ApiKeysRow.svelte';
+  import { agentNames } from '#lib/util/apiKeys.ts';
+  import type { NodeInfo, ProviderKey } from '#lib/api/types.ts';
 
   let { nodes }: { nodes: NodeInfo[] } = $props();
 
