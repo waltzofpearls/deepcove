@@ -115,12 +115,12 @@
       {node.online ? "Can't reach this node" : 'Offline'}
     </p>
   {:else if keys === null}
-    <p class="text-xs sm:col-span-full sm:col-start-2" class:text-destructive={!!loadError}>
+    <p class={['text-xs sm:col-span-full sm:col-start-2', { 'text-destructive': !!loadError }]}>
       {loadError || 'Loading…'}
     </p>
   {:else}
     {#each providers as provider (provider.provider)}
-      {@const key = keyFor(keys, provider.provider)}
+      {const key = $derived(keyFor(keys, provider.provider))}
       <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:justify-start">
         <div class="min-w-0">
           <div class="text-sm font-medium sm:hidden">{provider.name}</div>

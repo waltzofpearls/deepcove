@@ -40,11 +40,11 @@
         {#snippet child({ props })}
           <span
             {...props}
-            class="flex shrink-0 cursor-default items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset {agentBadgeClass(
-              session.agent,
-            )}"
-            class:relative={elevated}
-            class:z-20={elevated}
+            class={[
+              'flex shrink-0 cursor-default items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset',
+              agentBadgeClass(session.agent),
+              elevated && 'relative z-20',
+            ]}
           >
             <Bot class="size-3 shrink-0" />
             {session.agent}

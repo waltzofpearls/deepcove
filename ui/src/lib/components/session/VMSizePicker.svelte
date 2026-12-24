@@ -54,9 +54,10 @@
   <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label={title}>
     {#each cards as card (card.name)}
       <label
-        class="cursor-pointer rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-        class:border-primary={card === selectedCard}
-        class:bg-accent={card === selectedCard}
+        class={[
+          'cursor-pointer rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+          { 'border-primary': card === selectedCard, 'bg-accent': card === selectedCard },
+        ]}
       >
         <input
           type="radio"
@@ -73,9 +74,10 @@
     {/each}
     {#if customLimits}
       <label
-        class="cursor-pointer rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-        class:border-primary={isCustom}
-        class:bg-accent={isCustom}
+        class={[
+          'cursor-pointer rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+          { 'border-primary': isCustom, 'bg-accent': isCustom },
+        ]}
       >
         <input
           type="radio"

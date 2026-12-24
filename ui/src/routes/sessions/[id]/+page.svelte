@@ -455,8 +455,10 @@
        spacers collapse, and on a screen too narrow for every button they drop to a second line. Below
        xl the name and labels move to a row of their own under the buttons. -->
   <div
-    class="flex items-center border-border bg-card px-1 py-0.5 max-md:flex-wrap md:gap-3 md:px-4 md:py-2"
-    class:border-b={nameFitsInToolbar || !session}
+    class={[
+      'flex items-center border-border bg-card px-1 py-0.5 max-md:flex-wrap md:gap-3 md:px-4 md:py-2',
+      { 'border-b': nameFitsInToolbar || !session },
+    ]}
   >
     <div class="flex min-w-0 shrink items-center gap-2 md:gap-3">
       <TooltipProvider>

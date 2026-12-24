@@ -129,7 +129,7 @@
       {node.online ? "Can't reach this node" : 'Offline'}
     </p>
   {:else if status === null}
-    <p class="text-xs sm:col-span-2" class:text-destructive={!!loadError}>
+    <p class={['text-xs sm:col-span-2', { 'text-destructive': !!loadError }]}>
       {loadError || 'Loading…'}
     </p>
   {:else}

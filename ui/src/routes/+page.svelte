@@ -193,19 +193,27 @@
     <div class="inline-flex shrink-0 rounded-md border border-border p-0.5">
       <button
         onclick={() => (statusFilter = 'all')}
-        class="rounded px-3 py-1 text-xs font-medium transition-colors"
-        class:bg-secondary={statusFilter === 'all'}
-        class:text-foreground={statusFilter === 'all'}
-        class:text-muted-foreground={statusFilter !== 'all'}
+        class={[
+          'rounded px-3 py-1 text-xs font-medium transition-colors',
+          {
+            'bg-secondary': statusFilter === 'all',
+            'text-foreground': statusFilter === 'all',
+            'text-muted-foreground': statusFilter !== 'all',
+          },
+        ]}
       >
         All
       </button>
       <button
         onclick={() => (statusFilter = 'running')}
-        class="rounded px-3 py-1 text-xs font-medium transition-colors"
-        class:bg-secondary={statusFilter === 'running'}
-        class:text-foreground={statusFilter === 'running'}
-        class:text-muted-foreground={statusFilter !== 'running'}
+        class={[
+          'rounded px-3 py-1 text-xs font-medium transition-colors',
+          {
+            'bg-secondary': statusFilter === 'running',
+            'text-foreground': statusFilter === 'running',
+            'text-muted-foreground': statusFilter !== 'running',
+          },
+        ]}
       >
         Running
       </button>

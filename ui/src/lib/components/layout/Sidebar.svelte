@@ -67,16 +67,16 @@
   <nav class="flex-1 overflow-y-auto p-3">
     <ul class="space-y-1">
       {#each navItems as item}
-        {@const Icon = item.icon}
+        {const Icon = $derived(item.icon)}
         <li>
           <a
             href={item.href}
-            class="flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors"
-            class:bg-secondary={isActive(item.href)}
-            class:text-foreground={isActive(item.href)}
-            class:text-muted-foreground={!isActive(item.href)}
-            class:hover:bg-secondary={!isActive(item.href)}
-            class:hover:text-foreground={!isActive(item.href)}
+            class={[
+              'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
+              isActive(item.href)
+                ? 'bg-secondary text-foreground'
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+            ]}
           >
             <Icon class="size-4" />
             {item.label}
@@ -102,12 +102,12 @@
                       <a
                         {...props}
                         href="/sessions/{s.id}"
-                        class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors"
-                        class:bg-secondary={isCurrentSession(s.id)}
-                        class:text-foreground={isCurrentSession(s.id)}
-                        class:text-muted-foreground={!isCurrentSession(s.id)}
-                        class:hover:bg-secondary={!isCurrentSession(s.id)}
-                        class:hover:text-foreground={!isCurrentSession(s.id)}
+                        class={[
+                          'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors',
+                          isCurrentSession(s.id)
+                            ? 'bg-secondary text-foreground'
+                            : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                        ]}
                       >
                         <StatusIndicator session={s} />
                         <span class="truncate font-mono">{s.name}</span>

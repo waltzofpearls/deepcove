@@ -321,9 +321,10 @@
       </div>
       <div class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span
-          class="size-2 rounded-full"
-          class:bg-green-500={opts.online}
-          class:bg-muted-foreground={!opts.online}
+          class={[
+            'size-2 rounded-full',
+            { 'bg-green-500': opts.online, 'bg-muted-foreground': !opts.online },
+          ]}
           aria-hidden="true"
         ></span>
         {opts.online ? 'online' : 'offline'}
