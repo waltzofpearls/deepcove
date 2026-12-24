@@ -2,7 +2,7 @@
 // release's own SHA256SUMS.
 //
 // Used for the deepcove binary itself and for the VM runtime artifacts that ride along with it, so both
-// take the same path and the same token while the repository is private.
+// take the same path.
 package ghrelease
 
 import (
@@ -33,11 +33,10 @@ const (
 // checksumsAsset is the file every release carries listing the sha256 of each archive.
 const checksumsAsset = "SHA256SUMS"
 
-// releaseAsset is one file attached to a release. URL is the API address rather than the browser one,
-// because only the API address accepts a token, which is what a private repository needs.
+// releaseAsset is one file attached to a release.
 type releaseAsset struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
 // Release is the part of GitHub's release object we use.
@@ -61,27 +60,15 @@ type Client struct {
 	httpClient *http.Client
 	api        string
 	repo       string
-	token      string
 }
 
-// New builds a client for the real GitHub. The token is optional and only needed while the repository
-// is private.
+// New builds a client for the real GitHub.
 func New() *Client {
 	return &Client{
 		httpClient: &http.Client{Timeout: 15 * time.Minute},
 		api:        defaultAPI,
 		repo:       defaultRepo,
-		token:      firstEnv("GITHUB_TOKEN", "GH_TOKEN"),
 	}
-}
-
-func firstEnv(names ...string) string {
-	for _, name := range names {
-		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 // Latest is the newest release that is not a draft or a prerelease.
@@ -131,9 +118,6 @@ func (c *Client) get(ctx context.Context, addr, accept string) (*http.Response, 
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("ghrelease: %s: %w", addr, err)
@@ -141,11 +125,6 @@ func (c *Client) get(ctx context.Context, addr, accept string) (*http.Response, 
 	if resp.StatusCode != http.StatusOK {
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode == http.StatusNotFound {
-			// GitHub answers 404 both for no such release and for no access, so the advice depends on
-			// whether a token was sent at all.
-			if c.token == "" {
-				return nil, fmt.Errorf("ghrelease: %s: not found, either there is no such release or a private repository needs GITHUB_TOKEN or GH_TOKEN", addr)
-			}
 			return nil, fmt.Errorf("ghrelease: %s: not found, there is no such release", addr)
 		}
 		return nil, fmt.Errorf("ghrelease: %s: %s", addr, resp.Status)
@@ -171,7 +150,7 @@ func (c *Client) Download(ctx context.Context, rel Release, name, dir string, re
 		return "", err
 	}
 
-	resp, err := c.get(ctx, found.URL, "application/octet-stream")
+	resp, err := c.get(ctx, found.BrowserDownloadURL, "application/octet-stream")
 	if err != nil {
 		return "", err
 	}
@@ -220,7 +199,7 @@ func (c *Client) checksum(ctx context.Context, rel Release, name string) (string
 	if !ok {
 		return "", fmt.Errorf("ghrelease: release %s has no %s, so nothing can be verified", rel.Tag, checksumsAsset)
 	}
-	resp, err := c.get(ctx, found.URL, "application/octet-stream")
+	resp, err := c.get(ctx, found.BrowserDownloadURL, "application/octet-stream")
 	if err != nil {
 		return "", err
 	}

@@ -56,24 +56,32 @@ func TestChecksumFor(t *testing.T) {
 
 // mockReleaseServer serves one release whose assets are the given files, so the client under test walks
 // the same path it does against GitHub.
-func mockReleaseServer(t *testing.T, tag string, assets map[string][]byte, wantToken string) *httptest.Server {
+func mockReleaseServer(t *testing.T, tag string, assets map[string][]byte) *httptest.Server {
 	t.Helper()
 	var server *httptest.Server
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/owner/repo/releases/", func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != wantToken {
-			t.Errorf("Authorization = %q, want %q", got, wantToken)
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("Authorization = %q, want none sent", got)
 		}
 		suffix := strings.TrimPrefix(r.URL.Path, "/repos/owner/repo/releases/")
 		if suffix != "latest" && suffix != "tags/"+tag {
 			http.NotFound(w, r)
 			return
 		}
-		release := Release{Tag: tag}
+		listed := []map[string]string{}
 		for name := range assets {
-			release.Assets = append(release.Assets, releaseAsset{Name: name, URL: server.URL + "/assets/" + name})
+			listed = append(listed, map[string]string{
+				"name":                 name,
+				"url":                  server.URL + "/api-assets/" + name,
+				"browser_download_url": server.URL + "/assets/" + name,
+			})
 		}
-		_ = json.NewEncoder(w).Encode(release)
+		_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "assets": listed})
+	})
+	mux.HandleFunc("/api-assets/", func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("%s was fetched through the API address, which counts against the rate limit", r.URL.Path)
+		http.NotFound(w, r)
 	})
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
 		body, ok := assets[strings.TrimPrefix(r.URL.Path, "/assets/")]
@@ -125,8 +133,8 @@ func TestClientDownload(t *testing.T) {
 			if tc.corrupt {
 				files[assetName] = []byte("something else entirely")
 			}
-			server := mockReleaseServer(t, "v1.2.3", files, "Bearer secret")
-			client := &Client{httpClient: server.Client(), api: server.URL, repo: "owner/repo", token: "secret"}
+			server := mockReleaseServer(t, "v1.2.3", files)
+			client := &Client{httpClient: server.Client(), api: server.URL, repo: "owner/repo"}
 
 			release, err := client.Latest(context.Background())
 			if err != nil {
@@ -161,13 +169,35 @@ func TestClientDownload(t *testing.T) {
 }
 
 func TestClientByTagMissing(t *testing.T) {
-	server := mockReleaseServer(t, "v1.2.3", map[string][]byte{}, "")
+	server := mockReleaseServer(t, "v1.2.3", map[string][]byte{})
 	client := &Client{httpClient: server.Client(), api: server.URL, repo: "owner/repo"}
 
 	if _, err := client.ByTag(context.Background(), "v9.9.9"); err == nil {
 		t.Fatal("wanted an error for a tag that does not exist")
-	} else if !strings.Contains(err.Error(), "GITHUB_TOKEN") {
-		t.Errorf("a 404 should mention the token, got %v", err)
+	} else if !strings.Contains(err.Error(), "no such release") {
+		t.Errorf("a 404 should say there is no such release, got %v", err)
+	}
+}
+
+func TestNew_SendsNoTokenFromTheEnvironment(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+	}{
+		{name: "GITHUB_TOKEN is set", env: "GITHUB_TOKEN"},
+		{name: "GH_TOKEN is set", env: "GH_TOKEN"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.env, "a-stale-token")
+			server := mockReleaseServer(t, "v1.2.3", map[string][]byte{})
+			client := New()
+			client.httpClient, client.api, client.repo = server.Client(), server.URL, "owner/repo"
+
+			if _, err := client.Latest(context.Background()); err != nil {
+				t.Fatalf("Latest: %v", err)
+			}
+		})
 	}
 }
 
@@ -294,7 +324,7 @@ func TestDownloadReportsProgress(t *testing.T) {
 	files := map[string][]byte{assetName: body}
 	files[checksumsAsset] = checksumsFile(files)
 
-	server := mockReleaseServer(t, "v1.2.3", files, "")
+	server := mockReleaseServer(t, "v1.2.3", files)
 	client := &Client{httpClient: server.Client(), api: server.URL, repo: "owner/repo"}
 	release, err := client.Latest(context.Background())
 	if err != nil {
