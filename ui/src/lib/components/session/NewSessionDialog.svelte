@@ -7,27 +7,27 @@
     DialogDescription,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Label } from '$lib/components/ui/label';
-  import { Switch } from '$lib/components/ui/switch';
-  import { api, ApiError, preflightTimeoutMs } from '$lib/api/client';
-  import { discoveryRequired } from '$lib/api/transport';
-  import { discovery } from '$lib/stores/discovery.svelte';
-  import { friendlyError, type FriendlyError } from '$lib/api/errors';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { preflight } from '$lib/stores/preflight.svelte';
-  import { onlineHostNodes, defaultNodeId, nodeHost } from '$lib/api/sessions';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import { Switch } from '#lib/components/ui/switch/index.ts';
+  import { api, ApiError, preflightTimeoutMs } from '#lib/api/client.ts';
+  import { discoveryRequired } from '#lib/api/transport.ts';
+  import { discovery } from '#lib/stores/discovery.svelte.ts';
+  import { friendlyError, type FriendlyError } from '#lib/api/errors.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { preflight } from '#lib/stores/preflight.svelte.ts';
+  import { onlineHostNodes, defaultNodeId, nodeHost } from '#lib/api/sessions.ts';
   import HostPathField from './HostPathField.svelte';
   import VMSizePicker from './VMSizePicker.svelte';
   import LoginModePicker from './LoginModePicker.svelte';
   import WhereItRuns from './WhereItRuns.svelte';
   import WorkspaceVMFields from './WorkspaceVMFields.svelte';
   import { footerClass } from './wizardFooter';
-  import { loginChoices, type LoginPlace } from '$lib/util/loginMode';
-  import { shellQuote } from '$lib/util/shell';
-  import { looksLikePath, pathInsideFolder, sessionFolderIn } from '$lib/util/path';
+  import { loginChoices, type LoginPlace } from '#lib/util/loginMode.ts';
+  import { shellQuote } from '#lib/util/shell.ts';
+  import { looksLikePath, pathInsideFolder, sessionFolderIn } from '#lib/util/path.ts';
   import type {
     Agent,
     LoginMode,
@@ -37,21 +37,21 @@
     SharedFolder,
     SharedLoginStatus,
     WorkspaceVM,
-  } from '$lib/api/types';
+  } from '#lib/api/types.ts';
   import {
     findLastPick,
     missingReasons,
     runtimeTiles,
     RUNTIME_SANDBOXLESS,
     type RuntimePlace,
-  } from '$lib/util/runtime';
+  } from '#lib/util/runtime.ts';
   import {
     canPickVMSize,
     customSessionVMTitleNote,
     DEFAULT_VM_SIZE,
     describeVMSize,
     sessionVMSizeCards,
-  } from '$lib/util/vmSize';
+  } from '#lib/util/vmSize.ts';
   import Copy from '@lucide/svelte/icons/copy';
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';

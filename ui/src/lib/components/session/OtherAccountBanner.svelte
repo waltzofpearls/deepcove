@@ -1,11 +1,11 @@
 <script lang="ts">
   // Asks on the session that logged in to another account, since that is where the user ran /login.
   import { untrack } from 'svelte';
-  import { api } from '$lib/api/client';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { usePolling } from '$lib/polling';
+  import { api } from '#lib/api/client.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
   import OtherAccountChoice from './OtherAccountChoice.svelte';
-  import type { Session, SessionHost, SharedLoginStatus } from '$lib/api/types';
+  import type { Session, SessionHost, SharedLoginStatus } from '#lib/api/types.ts';
   import UserRound from '@lucide/svelte/icons/user-round';
 
   let { session, host }: { session: Session; host?: SessionHost } = $props();

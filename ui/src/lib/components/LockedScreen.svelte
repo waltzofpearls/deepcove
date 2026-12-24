@@ -1,7 +1,7 @@
 <script lang="ts">
   // Shown when deepcove refuses this browser. `deepcove open` unlocks it, and the page reloads by itself.
   import { onMount } from 'svelte';
-  import { waitForUnlock } from '$lib/api/localLock';
+  import { waitForUnlock } from '#lib/api/localLock.ts';
   import Logo from './layout/Logo.svelte';
 
   let copiedCommand = $state('');

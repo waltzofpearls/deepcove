@@ -1,8 +1,8 @@
 <script lang="ts">
   // How a session logs in, as one choice since the ways rule each other out.
-  import type { LoginMode } from '$lib/api/types';
-  import { opensInNewTab } from '$lib/util/links';
-  import { takesWholeRow, withAddKeyLink, type LoginChoice } from '$lib/util/loginMode';
+  import type { LoginMode } from '#lib/api/types.ts';
+  import { opensInNewTab } from '#lib/util/links.ts';
+  import { takesWholeRow, withAddKeyLink, type LoginChoice } from '#lib/util/loginMode.ts';
 
   let {
     choices,

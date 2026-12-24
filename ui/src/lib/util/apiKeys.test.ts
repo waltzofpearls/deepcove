@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { agentNames, keyFor, keyStatus, withArticle } from './apiKeys';
-import type { ProviderKey } from '$lib/api/types';
+import type { ProviderKey } from '#lib/api/types.ts';
 
 describe('agentNames', () => {
   const cases: { name: string; agents: string[]; want: string }[] = [

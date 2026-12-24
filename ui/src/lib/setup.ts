@@ -2,7 +2,7 @@
 // browser). The dashboard redirects a fresh install (no sessions + not done) to /setup; finishing or
 // skipping the wizard marks it done so it doesn't nag. The profile menu can re-open /setup anytime.
 
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 const KEY = 'deepcove_setup_complete';
 

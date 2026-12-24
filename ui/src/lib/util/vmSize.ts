@@ -4,7 +4,7 @@ import type {
   VMLimits,
   VMSize,
   WorkspaceVMSizeChoice,
-} from '$lib/api/types';
+} from '#lib/api/types.ts';
 
 // DEFAULT_VM_SIZE is what a VM gets unless you pick another size. The server's default is the same.
 export const DEFAULT_VM_SIZE = 'medium';

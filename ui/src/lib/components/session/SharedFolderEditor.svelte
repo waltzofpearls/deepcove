@@ -5,12 +5,12 @@
   // host is the node owning the session, set for peer-hosted sessions so the save and the file browsing
   // target that node. Omit for a local session.
   import { untrack } from 'svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Label } from '$lib/components/ui/label';
-  import { api, ApiError } from '$lib/api/client';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import { api, ApiError } from '#lib/api/client.ts';
   import HostPathField from './HostPathField.svelte';
-  import type { Session, SessionHost, SharedFolder } from '$lib/api/types';
+  import type { Session, SessionHost, SharedFolder } from '#lib/api/types.ts';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';

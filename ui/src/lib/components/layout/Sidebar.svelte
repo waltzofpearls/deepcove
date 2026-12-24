@@ -1,17 +1,17 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import { page } from '$app/state';
-  import { cn } from '$lib/utils';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { NEW_SESSION_CTX } from '$lib/context';
-  import { Button } from '$lib/components/ui/button';
+  import { cn } from '#lib/utils.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { NEW_SESSION_CTX } from '#lib/context.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '$lib/components/ui/tooltip';
-  import StatusIndicator from '$lib/components/session/StatusIndicator.svelte';
+  } from '#lib/components/ui/tooltip/index.ts';
+  import StatusIndicator from '#lib/components/session/StatusIndicator.svelte';
   import NodeVersions from './NodeVersions.svelte';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import Server from '@lucide/svelte/icons/server';

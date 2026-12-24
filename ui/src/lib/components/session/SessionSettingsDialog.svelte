@@ -1,25 +1,30 @@
 <script lang="ts">
   // One session: what it is, and what you can change about it. Each change saves with its own button.
-  import { Dialog, DialogContent, DialogHeader, DialogTitle } from '$lib/components/ui/dialog';
+  import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+  } from '#lib/components/ui/dialog/index.ts';
   import { untrack } from 'svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { api, preflightTimeoutMs } from '$lib/api/client';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { bootsVMs, runtimeLabel, RUNTIME_SANDBOXLESS } from '$lib/util/runtime';
-  import { shortId } from '$lib/format';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { api, preflightTimeoutMs } from '#lib/api/client.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { bootsVMs, runtimeLabel, RUNTIME_SANDBOXLESS } from '#lib/util/runtime.ts';
+  import { shortId } from '#lib/format.ts';
   import SharedFolderEditor from './SharedFolderEditor.svelte';
   import WorkspaceVMDialog from './WorkspaceVMDialog.svelte';
   import VMSizePicker from './VMSizePicker.svelte';
   import LoginModePicker from './LoginModePicker.svelte';
-  import { changesAgentEnv, loginChoices } from '$lib/util/loginMode';
+  import { changesAgentEnv, loginChoices } from '#lib/util/loginMode.ts';
   import {
     customSessionVMTitleNote,
     describeVMSize,
     formatRunningSize,
     sameVMSize,
     sessionVMSizeCards,
-  } from '$lib/util/vmSize';
-  import { folderAwaitingRestart, sizeAwaitingRestart } from '$lib/util/pendingRestart';
+  } from '#lib/util/vmSize.ts';
+  import { folderAwaitingRestart, sizeAwaitingRestart } from '#lib/util/pendingRestart.ts';
   import type {
     Agent,
     LoginMode,
@@ -30,7 +35,7 @@
     SessionResources,
     SharedLoginStatus,
     WorkspaceVM,
-  } from '$lib/api/types';
+  } from '#lib/api/types.ts';
 
   let {
     open = $bindable(false),

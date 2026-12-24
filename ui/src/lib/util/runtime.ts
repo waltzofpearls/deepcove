@@ -1,4 +1,4 @@
-import type { RuntimesInfo, Session, SessionResources } from '$lib/api/types';
+import type { RuntimesInfo, Session, SessionResources } from '#lib/api/types.ts';
 
 // Presentation for sandbox runtimes. The wire values are the backend's runtime names
 // (internal/session.Runtime*), kept short and stable; these turn them into something worth reading in

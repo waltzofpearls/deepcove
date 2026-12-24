@@ -1,4 +1,4 @@
-import type { LLMProxy, LLMProxyHeaderEdit } from '$lib/api/types';
+import type { LLMProxy, LLMProxyHeaderEdit } from '#lib/api/types.ts';
 
 // The LLM proxy row edits the URL and the headers together and saves them with one button. Saved
 // values never come back from the node, so a saved header with an empty value means keep it.

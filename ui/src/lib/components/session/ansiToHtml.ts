@@ -23,7 +23,7 @@
 // the convertEol bug-hunt. Per-call construction is microseconds,
 // and rules out a whole class of state-carryover bugs.
 
-import { withTerminalColorPalette } from '$lib/util/terminalColorPalette';
+import { withTerminalColorPalette } from '#lib/util/terminalColorPalette.ts';
 
 type ConvertOpts = {
   fontSize: number;

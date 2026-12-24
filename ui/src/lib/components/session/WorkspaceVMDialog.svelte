@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SessionHost } from '$lib/api/types';
+  import type { SessionHost } from '#lib/api/types.ts';
   import { untrack } from 'svelte';
   // Create or edit the workspace VM. A dialog rather than a form on the page, because the Nodes page
   // lists several machines and a form under them reads as belonging to the last one.
@@ -9,21 +9,21 @@
     DialogDescription,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import WorkspaceVMFields from './WorkspaceVMFields.svelte';
-  import { Label } from '$lib/components/ui/label';
-  import { api, preflightTimeoutMs } from '$lib/api/client';
-  import { cleanPath, looksLikePath } from '$lib/util/path';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import { api, preflightTimeoutMs } from '#lib/api/client.ts';
+  import { cleanPath, looksLikePath } from '#lib/util/path.ts';
   import {
     DEFAULT_VM_SIZE,
     describeVMSize,
     formatRunningSize,
     isPickedVMSize,
     sameVMSize,
-  } from '$lib/util/vmSize';
-  import { folderAwaitingRestart, sizeAwaitingRestart } from '$lib/util/pendingRestart';
-  import type { RuntimesInfo, SandboxView, SessionResources, WorkspaceVM } from '$lib/api/types';
+  } from '#lib/util/vmSize.ts';
+  import { folderAwaitingRestart, sizeAwaitingRestart } from '#lib/util/pendingRestart.ts';
+  import type { RuntimesInfo, SandboxView, SessionResources, WorkspaceVM } from '#lib/api/types.ts';
 
   let {
     open = $bindable(false),

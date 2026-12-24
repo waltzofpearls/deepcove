@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { Session, SessionPreview } from '$lib/api/types';
-  import { api } from '$lib/api/client';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { usePolling } from '$lib/polling';
-  import { relativeAge } from '$lib/format';
+  import type { Session, SessionPreview } from '#lib/api/types.ts';
+  import { api } from '#lib/api/client.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import { relativeAge } from '#lib/format.ts';
   import { createConverter, CARD_FONT_SIZE } from './ansiToHtml';
   import StatusIndicator from './StatusIndicator.svelte';
   import SessionTags from './SessionTags.svelte';
@@ -16,7 +16,7 @@
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
-  } from '$lib/components/ui/dropdown-menu';
+  } from '#lib/components/ui/dropdown-menu/index.ts';
   import {
     AlertDialog,
     AlertDialogAction,
@@ -26,16 +26,16 @@
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-  } from '$lib/components/ui/alert-dialog';
+  } from '#lib/components/ui/alert-dialog/index.ts';
   import {
     Dialog,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Input } from '$lib/components/ui/input';
-  import { Button } from '$lib/components/ui/button';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import Pause from '@lucide/svelte/icons/pause';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';

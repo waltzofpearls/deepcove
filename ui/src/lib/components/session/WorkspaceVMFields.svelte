@@ -4,21 +4,21 @@
     SessionResources,
     VMLimits,
     WorkspaceVMSizeChoice,
-  } from '$lib/api/types';
+  } from '#lib/api/types.ts';
   // The workspace VM's own settings: the folder it shares and how big the machine is. Used by the
   // new-session dialog, the Nodes page and the setup wizard, so the three never drift apart.
-  import { Label } from '$lib/components/ui/label';
-  import { Input } from '$lib/components/ui/input';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
   import HostPathField from './HostPathField.svelte';
-  import { preflight } from '$lib/stores/preflight.svelte';
-  import { looksLikePath } from '$lib/util/path';
+  import { preflight } from '#lib/stores/preflight.svelte.ts';
+  import { looksLikePath } from '#lib/util/path.ts';
   import VMSizePicker from './VMSizePicker.svelte';
   import {
     customWorkspaceVMTitleNote,
     DEFAULT_VM_SIZE,
     workspaceVMSizeCards,
     workspaceVMSizeOrDefault,
-  } from '$lib/util/vmSize';
+  } from '#lib/util/vmSize.ts';
 
   // guestRoot is where the folder shows up in the VM. The field shows only when it is bound, since it
   // can be picked only when the VM is created.

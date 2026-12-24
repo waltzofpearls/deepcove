@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Settings card for one agent's login, with a row for each of your nodes.
-  import AgentLoginRow, { loginRowColumns } from '$lib/components/AgentLoginRow.svelte';
-  import type { Agent, NodeInfo } from '$lib/api/types';
+  import AgentLoginRow, { loginRowColumns } from '#lib/components/AgentLoginRow.svelte';
+  import type { Agent, NodeInfo } from '#lib/api/types.ts';
 
   let { agent, nodes }: { agent: Agent; nodes: NodeInfo[] } = $props();
 </script>

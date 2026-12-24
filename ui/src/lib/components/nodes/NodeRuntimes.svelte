@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { api, preflightTimeoutMs } from '$lib/api/client';
-  import { usePolling } from '$lib/polling';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { sessions } from '$lib/stores/sessions.svelte';
+  import { api, preflightTimeoutMs } from '#lib/api/client.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
   import {
     bootsVMs,
     RUNTIME_SANDBOXLESS,
@@ -12,11 +12,11 @@
     runtimeMissingShort,
     runtimeSetUpByDeepcove,
     sharesHostFolders,
-  } from '$lib/util/runtime';
-  import RuntimeSetupButton from '$lib/components/RuntimeSetupButton.svelte';
-  import { preflight } from '$lib/stores/preflight.svelte';
-  import { ageOf, shortId } from '$lib/format';
-  import { Button } from '$lib/components/ui/button';
+  } from '#lib/util/runtime.ts';
+  import RuntimeSetupButton from '#lib/components/RuntimeSetupButton.svelte';
+  import { preflight } from '#lib/stores/preflight.svelte.ts';
+  import { ageOf, shortId } from '#lib/format.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     AlertDialog,
     AlertDialogAction,
@@ -26,11 +26,11 @@
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-  } from '$lib/components/ui/alert-dialog';
-  import WorkspaceVMDialog from '$lib/components/session/WorkspaceVMDialog.svelte';
-  import SessionSettingsDialog from '$lib/components/session/SessionSettingsDialog.svelte';
-  import { describeVMSize, formatRunningSize } from '$lib/util/vmSize';
-  import { folderAwaitingRestart, sizeAwaitingRestart } from '$lib/util/pendingRestart';
+  } from '#lib/components/ui/alert-dialog/index.ts';
+  import WorkspaceVMDialog from '#lib/components/session/WorkspaceVMDialog.svelte';
+  import SessionSettingsDialog from '#lib/components/session/SessionSettingsDialog.svelte';
+  import { describeVMSize, formatRunningSize } from '#lib/util/vmSize.ts';
+  import { folderAwaitingRestart, sizeAwaitingRestart } from '#lib/util/pendingRestart.ts';
   import type {
     NodeInfo,
     RuntimesInfo,
@@ -41,7 +41,7 @@
     SessionResources,
     VMSize,
     WorkspaceVM,
-  } from '$lib/api/types';
+  } from '#lib/api/types.ts';
   import Box from '@lucide/svelte/icons/box';
   import ShieldOff from '@lucide/svelte/icons/shield-off';
   import Loader2 from '@lucide/svelte/icons/loader-2';

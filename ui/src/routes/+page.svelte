@@ -1,16 +1,16 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
-  import { transport } from '$lib/api/transport';
-  import { isSetupDone, markSetupDone, isConnectSkipped, setConnectSkipped } from '$lib/setup';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { preflight } from '$lib/stores/preflight.svelte';
-  import { connect } from '$lib/stores/connect.svelte';
-  import { NEW_SESSION_CTX } from '$lib/context';
-  import type { Session } from '$lib/api/types';
-  import SessionCard from '$lib/components/session/SessionCard.svelte';
-  import SessionListView from '$lib/components/session/SessionListView.svelte';
+  import { transport } from '#lib/api/transport.ts';
+  import { isSetupDone, markSetupDone, isConnectSkipped, setConnectSkipped } from '#lib/setup.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { preflight } from '#lib/stores/preflight.svelte.ts';
+  import { connect } from '#lib/stores/connect.svelte.ts';
+  import { NEW_SESSION_CTX } from '#lib/context.ts';
+  import type { Session } from '#lib/api/types.ts';
+  import SessionCard from '#lib/components/session/SessionCard.svelte';
+  import SessionListView from '#lib/components/session/SessionListView.svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';

@@ -7,16 +7,16 @@
   // One node's row in an agent's login card. The login and the default both live on that node, so every
   // read and save goes to it.
   import { untrack } from 'svelte';
-  import { api } from '$lib/api/client';
-  import { nodeHost } from '$lib/api/sessions';
-  import { apiKeyChanges } from '$lib/stores/apiKeys.svelte';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { usePolling } from '$lib/polling';
-  import OtherAccountChoice from '$lib/components/session/OtherAccountChoice.svelte';
-  import { withArticle } from '$lib/util/apiKeys';
-  import { loginChoices, loginFallsBack, savedApiKey } from '$lib/util/loginMode';
-  import { machineName } from '$lib/util/tailnet';
-  import type { Agent, LoginMode, NodeInfo, SharedLoginStatus } from '$lib/api/types';
+  import { api } from '#lib/api/client.ts';
+  import { nodeHost } from '#lib/api/sessions.ts';
+  import { apiKeyChanges } from '#lib/stores/apiKeys.svelte.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import OtherAccountChoice from '#lib/components/session/OtherAccountChoice.svelte';
+  import { withArticle } from '#lib/util/apiKeys.ts';
+  import { loginChoices, loginFallsBack, savedApiKey } from '#lib/util/loginMode.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
+  import type { Agent, LoginMode, NodeInfo, SharedLoginStatus } from '#lib/api/types.ts';
 
   let { agent, node }: { agent: Agent; node: NodeInfo } = $props();
 

@@ -1,18 +1,18 @@
 <script lang="ts">
   // Adds, changes or removes one provider's API key on one node.
-  import type { ProviderKey, SessionHost } from '$lib/api/types';
+  import type { ProviderKey, SessionHost } from '#lib/api/types.ts';
   import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Label } from '$lib/components/ui/label';
-  import { api } from '$lib/api/client';
-  import { agentNames, withArticle } from '$lib/util/apiKeys';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { Label } from '#lib/components/ui/label/index.ts';
+  import { api } from '#lib/api/client.ts';
+  import { agentNames, withArticle } from '#lib/util/apiKeys.ts';
 
   let {
     open = $bindable(false),

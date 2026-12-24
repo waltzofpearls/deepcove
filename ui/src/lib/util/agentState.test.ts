@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Session } from '$lib/api/types';
+import type { Session } from '#lib/api/types.ts';
 import { isChangingSoon, statusLabel } from './agentState';
 
 describe('isChangingSoon', () => {

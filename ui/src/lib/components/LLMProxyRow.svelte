@@ -2,12 +2,12 @@
   // One node's row in the LLM proxy card. Each node keeps its own proxy and makes the calls itself, so
   // the read, the save and the test all go to that node. The URL and the headers save together.
   import { untrack } from 'svelte';
-  import { api, ApiError } from '$lib/api/client';
-  import { nodeHost } from '$lib/api/sessions';
-  import { preferences } from '$lib/stores/preferences.svelte';
-  import { usePolling } from '$lib/polling';
-  import { Button } from '$lib/components/ui/button';
-  import { machineName } from '$lib/util/tailnet';
+  import { api, ApiError } from '#lib/api/client.ts';
+  import { nodeHost } from '#lib/api/sessions.ts';
+  import { preferences } from '#lib/stores/preferences.svelte.ts';
+  import { usePolling } from '#lib/polling.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
   import {
     changeCount,
     hasIncompleteNewRow,
@@ -17,8 +17,8 @@
     rowsNeedingValueAgain,
     sameHeaderName,
     type HeaderRow,
-  } from '$lib/util/llmProxyForm';
-  import type { LLMProxy, LLMProxyTestResult, NodeInfo } from '$lib/api/types';
+  } from '#lib/util/llmProxyForm.ts';
+  import type { LLMProxy, LLMProxyTestResult, NodeInfo } from '#lib/api/types.ts';
   import Loader2 from '@lucide/svelte/icons/loader-2';
   import Check from '@lucide/svelte/icons/check';
   import CircleCheck from '@lucide/svelte/icons/circle-check';

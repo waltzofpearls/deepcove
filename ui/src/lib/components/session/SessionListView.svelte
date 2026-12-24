@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { agentBadgeClass } from '$lib/util/agentBadge';
-  import type { Session } from '$lib/api/types';
-  import { ageOf, shortId } from '$lib/format';
-  import { sessions as sessionsStore } from '$lib/stores/sessions.svelte';
+  import { agentBadgeClass } from '#lib/util/agentBadge.ts';
+  import type { Session } from '#lib/api/types.ts';
+  import { ageOf, shortId } from '#lib/format.ts';
+  import { sessions as sessionsStore } from '#lib/stores/sessions.svelte.ts';
   import StatusIndicator from './StatusIndicator.svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
 

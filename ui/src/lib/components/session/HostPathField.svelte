@@ -1,10 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { Input } from '$lib/components/ui/input';
-  import { Button } from '$lib/components/ui/button';
-  import { api } from '$lib/api/client';
-  import type { FsEntry, SessionHost } from '$lib/api/types';
-  import { splitPath } from '$lib/util/path';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { api } from '#lib/api/client.ts';
+  import type { FsEntry, SessionHost } from '#lib/api/types.ts';
+  import { splitPath } from '#lib/util/path.ts';
   import FolderPicker from './FolderPicker.svelte';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderOpen from '@lucide/svelte/icons/folder-open';

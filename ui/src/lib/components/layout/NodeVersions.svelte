@@ -1,19 +1,19 @@
 <script lang="ts">
   // The version in the sidebar footer. A click opens every node's version, so a node left behind stands
   // out.
-  import { api } from '$lib/api/client';
-  import { cn } from '$lib/utils';
-  import { machineName } from '$lib/util/tailnet';
-  import { isBehind } from '$lib/util/version';
-  import type { NodeInfo } from '$lib/api/types';
+  import { api } from '#lib/api/client.ts';
+  import { cn } from '#lib/utils.ts';
+  import { machineName } from '#lib/util/tailnet.ts';
+  import { isBehind } from '#lib/util/version.ts';
+  import type { NodeInfo } from '#lib/api/types.ts';
   import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-  } from '$lib/components/ui/dialog';
-  import { Badge } from '$lib/components/ui/badge';
+  } from '#lib/components/ui/dialog/index.ts';
+  import { Badge } from '#lib/components/ui/badge/index.ts';
   import LogoIcon from './LogoIcon.svelte';
 
   const uiVersion = __DEEPCOVE_VERSION__;

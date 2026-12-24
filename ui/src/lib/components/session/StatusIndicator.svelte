@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { Session } from '$lib/api/types';
-  import { sessions } from '$lib/stores/sessions.svelte';
-  import { statusLabel } from '$lib/util/agentState';
+  import type { Session } from '#lib/api/types.ts';
+  import { sessions } from '#lib/stores/sessions.svelte.ts';
+  import { statusLabel } from '#lib/util/agentState.ts';
 
   let { session }: { session: Pick<Session, 'status' | 'agent_state' | 'agent_state_detail'> } =
     $props();

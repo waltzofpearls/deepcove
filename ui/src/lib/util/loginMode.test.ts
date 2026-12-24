@@ -8,7 +8,7 @@ import {
   withAddKeyLink,
   type LoginPlace,
 } from './loginMode';
-import type { LoginMode } from '$lib/api/types';
+import type { LoginMode } from '#lib/api/types.ts';
 
 const claude = {
   login_modes: ['in_session', 'shared', 'api_key', 'llm_proxy'] as LoginMode[],

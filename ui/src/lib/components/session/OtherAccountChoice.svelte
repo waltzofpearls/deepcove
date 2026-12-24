@@ -1,8 +1,8 @@
 <script lang="ts">
   // The two answers when a session logged in to another account. Used by the banner and the Settings card.
-  import { Button } from '$lib/components/ui/button';
-  import { api, ApiError } from '$lib/api/client';
-  import type { SessionHost, SharedLoginStatus } from '$lib/api/types';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { api, ApiError } from '#lib/api/client.ts';
+  import type { SessionHost, SharedLoginStatus } from '#lib/api/types.ts';
 
   let {
     agent,

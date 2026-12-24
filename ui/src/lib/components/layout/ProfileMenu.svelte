@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import {
     DropdownMenu,
     DropdownMenuContent,
@@ -7,11 +7,11 @@
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-  } from '$lib/components/ui/dropdown-menu';
+  } from '#lib/components/ui/dropdown-menu/index.ts';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api/client';
-  import type { Me } from '$lib/api/types';
-  import { avatarHue, initials } from '$lib/util/avatar';
+  import { api } from '#lib/api/client.ts';
+  import type { Me } from '#lib/api/types.ts';
+  import { avatarHue, initials } from '#lib/util/avatar.ts';
   import UserCircle from '@lucide/svelte/icons/user-circle';
 
   // The person using the dashboard, as the node sees them. Null on a node that is not on a tailnet, so

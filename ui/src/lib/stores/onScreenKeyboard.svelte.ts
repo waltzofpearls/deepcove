@@ -4,7 +4,7 @@
 // part of the page shrinking can, since the browser keeps the page itself full height.
 
 import { untrack } from 'svelte';
-import { keyboardShown, touchPrimaryQuery } from '$lib/util/mobileKeyBar';
+import { keyboardShown, touchPrimaryQuery } from '#lib/util/mobileKeyBar.ts';
 
 let shown = $state(false);
 let visibleHeight = $state(0);

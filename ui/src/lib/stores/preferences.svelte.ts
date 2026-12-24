@@ -1,5 +1,5 @@
 // User UI preferences, persisted to localStorage. Runes-based store
-// so consumers `import { preferences } from '$lib/stores/preferences.svelte'`
+// so consumers `import { preferences } from '#lib/stores/preferences.svelte.ts'`
 // and read `preferences.viewMode` directly.
 //
 // We deliberately keep this small. Theme lives under mode-watcher,
@@ -8,7 +8,7 @@
 // in v0, but the canvas reads it so a power user can override via
 // browser devtools or a future Settings page.
 
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 const STORAGE_KEY = 'deepcove.preferences.v1';
 

@@ -15,15 +15,15 @@
 // Only used in discover mode (transport.discoveryRequired()); connected mode talks to a server that
 // fans out and never touches this.
 
-import { ensureTailnet } from '$lib/api/wasm';
+import { ensureTailnet } from '#lib/api/wasm.ts';
 import {
   discoverableNodes,
   discoverableWebNodes,
   pickReachablePrimary,
   selfHost,
-} from '$lib/api/discovery';
-import { setDiscoveredTarget } from '$lib/api/transport';
-import type { NodeInfo, SessionHost } from '$lib/api/types';
+} from '#lib/api/discovery.ts';
+import { setDiscoveredTarget } from '#lib/api/transport.ts';
+import type { NodeInfo, SessionHost } from '#lib/api/types.ts';
 
 export type DiscoveryPhase = 'idle' | 'discovering' | 'ready' | 'none' | 'error';
 

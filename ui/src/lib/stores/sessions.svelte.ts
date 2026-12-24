@@ -12,7 +12,7 @@
 //
 // Consumer pattern (in a Svelte component):
 //
-//   import { sessions } from '$lib/stores/sessions.svelte';
+//   import { sessions } from '#lib/stores/sessions.svelte.ts';
 //   $effect(() => sessions.subscribe());   // auto-cleanup on unmount
 //   ...
 //   {#if sessions.error}
@@ -21,18 +21,18 @@
 //     {#each sessions.list as s (s.id)} ... {/each}
 //   {/if}
 
-import { ApiError, api } from '$lib/api/client';
-import { unreachableMessage } from '$lib/api/errors';
+import { ApiError, api } from '#lib/api/client.ts';
+import { unreachableMessage } from '#lib/api/errors.ts';
 import {
   hostForSession,
   isRemoteSession,
   missedPollsInARow,
   sessionHostLabel,
-} from '$lib/api/sessions';
-import { discoveryRequired } from '$lib/api/transport';
-import type { Session, SessionHost } from '$lib/api/types';
-import { usePolling } from '$lib/polling';
-import { busyPollIntervalMs, isChangingSoon } from '$lib/util/agentState';
+} from '#lib/api/sessions.ts';
+import { discoveryRequired } from '#lib/api/transport.ts';
+import type { Session, SessionHost } from '#lib/api/types.ts';
+import { usePolling } from '#lib/polling.ts';
+import { busyPollIntervalMs, isChangingSoon } from '#lib/util/agentState.ts';
 import { discovery } from './discovery.svelte';
 import { preferences } from './preferences.svelte';
 
