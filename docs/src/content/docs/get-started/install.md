@@ -15,7 +15,8 @@ new terminal afterwards, or do what the installer prints, so the `deepcove` comm
 
 ## What you need
 
-- **macOS**, or **Linux** with glibc. Alpine uses musl, so it does not work there.
+- **macOS 14 or later**, or 13 on an Intel Mac. Or **Linux** with glibc. Alpine uses musl, so it does not
+  work there.
 - **KVM on Linux**, for sessions in a VM. Without it, sessions can still run on the machine itself.
 
 If Linux has `/dev/kvm` but you cannot use it, the installer tells you. Add yourself to the kvm group, then

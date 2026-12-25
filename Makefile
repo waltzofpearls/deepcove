@@ -94,8 +94,8 @@ build-darwin-arm64: build-ui ## Build a darwin/arm64 binary into dist/
 	@mkdir -p dist/darwin-arm64
 	@$(MAKE) --no-print-directory guest-init GUEST_ARCH=arm64
 	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
-		CC="clang -arch arm64" \
-		CXX="clang++ -arch arm64" \
+		CC="clang -arch arm64 -mmacosx-version-min=14.0" \
+		CXX="clang++ -arch arm64 -mmacosx-version-min=14.0" \
 		go build -ldflags '$(LDFLAGS_NATIVE)' \
 		-o dist/darwin-arm64/deepcove ./cmd/deepcove
 	@$(MAKE) --no-print-directory sign-darwin ARCH=arm64
@@ -112,8 +112,8 @@ build-darwin-amd64: build-ui ## Build a darwin/amd64 binary (cross-compiled from
 	@mkdir -p dist/darwin-amd64
 	@$(MAKE) --no-print-directory guest-init GUEST_ARCH=amd64
 	CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
-		CC="clang -arch x86_64" \
-		CXX="clang++ -arch x86_64" \
+		CC="clang -arch x86_64 -mmacosx-version-min=13.0" \
+		CXX="clang++ -arch x86_64 -mmacosx-version-min=13.0" \
 		go build -ldflags '$(LDFLAGS_NATIVE)' \
 		-o dist/darwin-amd64/deepcove ./cmd/deepcove
 	@$(MAKE) --no-print-directory sign-darwin ARCH=amd64

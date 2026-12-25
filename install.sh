@@ -73,6 +73,13 @@ check_requirements() {
 	if [ "$os" = linux ] && ldd --version 2>&1 | grep -qi musl; then
 		fail "deepcove needs glibc, and this system uses musl (Alpine, for one)"
 	fi
+	if [ "$os" = darwin ]; then
+		oldest_macos=13
+		[ "$arch" = arm64 ] && oldest_macos=14
+		this_macos=$(sw_vers -productVersion)
+		[ "${this_macos%%.*}" -ge "$oldest_macos" ] ||
+			fail "deepcove needs macOS $oldest_macos or later, and this Mac runs macOS $this_macos"
+	fi
 	command -v curl >/dev/null 2>&1 || fail "curl is required"
 	if [ "$ext" = zip ]; then
 		command -v unzip >/dev/null 2>&1 || fail "unzip is required"
