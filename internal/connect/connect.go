@@ -543,7 +543,11 @@ func (m *Manager) WebNodes() []tailnet.NodeInfo {
 }
 
 func (m *Manager) handleWebNodes(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, m.WebNodes())
+	webNodes := m.WebNodes()
+	if webNodes == nil {
+		webNodes = []tailnet.NodeInfo{}
+	}
+	writeJSON(w, http.StatusOK, webNodes)
 }
 
 func (m *Manager) handleConnect(w http.ResponseWriter, r *http.Request) {

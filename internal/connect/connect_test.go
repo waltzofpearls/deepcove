@@ -2,6 +2,8 @@ package connect
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/waltzofpearls/deepcove/internal/tailnet"
@@ -46,6 +48,25 @@ func TestWithVersions(t *testing.T) {
 			got := withVersions([]tailnet.NodeInfo{tc.node}, versions, "v1.3.0")
 			if got[0].Version != tc.want {
 				t.Errorf("version = %q, want %q", got[0].Version, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandleWebNodes(t *testing.T) {
+	cases := []struct {
+		name     string
+		manager  *Manager
+		wantBody string
+	}{
+		{name: "no browser is signed in", manager: &Manager{}, wantBody: "[]\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			tc.manager.handleWebNodes(recorder, httptest.NewRequest(http.MethodGet, "/api/nodes/web", nil))
+			if recorder.Body.String() != tc.wantBody {
+				t.Errorf("body = %q, want %q", recorder.Body.String(), tc.wantBody)
 			}
 		})
 	}
