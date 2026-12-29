@@ -59,7 +59,7 @@ func TestPiOnThisNode_run_InstallsPiOutsideTheRequest(t *testing.T) {
 	node := newPiOnThisNode(context.Background(), t.TempDir(), slog.New(slog.DiscardHandler))
 	finish := make(chan struct{})
 	installs := make(chan time.Duration, 4)
-	node.install = func(ctx context.Context, home, _ string) (string, error) {
+	node.install = func(ctx context.Context, home string) (string, error) {
 		deadline, _ := ctx.Deadline()
 		installs <- time.Until(deadline)
 		<-finish

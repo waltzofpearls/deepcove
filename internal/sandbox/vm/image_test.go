@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -365,5 +366,58 @@ func TestCacheHitMarksTheImageUsed(t *testing.T) {
 	}
 	if removed := store.sweepUnused(time.Now()); removed != 0 {
 		t.Errorf("swept %d images, want none", removed)
+	}
+}
+
+func TestCommitImage(t *testing.T) {
+	cases := []struct {
+		name            string
+		alreadyThere    bool
+		heldOpenByAVM   bool
+		wantOneOfBodies []string
+	}{
+		{name: "nothing at the cache path yet", wantOneOfBodies: []string{"new"}},
+		{name: "another build got there first", alreadyThere: true, wantOneOfBodies: []string{"new", "first"}},
+		{name: "another build got there first and a vm has it open", alreadyThere: true, heldOpenByAVM: true,
+			wantOneOfBodies: []string{"new", "first"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			tmpPath, path := filepath.Join(dir, "build-1.ext4"), filepath.Join(dir, "image.ext4")
+			if err := os.WriteFile(tmpPath, []byte("new"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.alreadyThere {
+				if err := os.WriteFile(path, []byte("first"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.heldOpenByAVM {
+				held, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = held.Close() }()
+			}
+			if err := commitImage(tmpPath, path); err != nil {
+				t.Fatalf("commitImage = %v", err)
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(tc.wantOneOfBodies, string(body)) {
+				t.Errorf("image holds %q, want one of %q", body, tc.wantOneOfBodies)
+			}
+		})
+	}
+}
+
+func TestCommitImage_ReportsARenameThatLeavesNoImage(t *testing.T) {
+	dir := t.TempDir()
+	err := commitImage(filepath.Join(dir, "never-built.ext4"), filepath.Join(dir, "image.ext4"))
+	if err == nil {
+		t.Fatal("commitImage = nil, want an error")
 	}
 }

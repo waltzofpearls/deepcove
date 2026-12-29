@@ -61,3 +61,13 @@ func LinuxHost(goarch string) []Artifact {
 		Passt(goarch),
 	}
 }
+
+// OpenVMM is the Windows VMM.
+func OpenVMM(goarch string) Artifact {
+	return Artifact{
+		Name:    "openvmm",
+		Version: vmruntime.OpenVMMVersion,
+		Asset:   vmruntime.OpenVMMAsset(goarch),
+		File:    "openvmm.exe",
+	}
+}

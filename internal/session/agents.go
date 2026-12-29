@@ -42,6 +42,12 @@ var codexSandboxlessLaunch string
 //go:embed agents/pi_install.sh
 var piInstall string
 
+// PiVersion and PiNodeVersion are the Pi release and the Node it runs on, as agents/pi_install.sh pins them.
+const (
+	PiVersion     = "1.7.0"
+	PiNodeVersion = "22.21.1"
+)
+
 //go:embed agents/pi_sandboxed_setup.sh
 var piSandboxedSetup string
 

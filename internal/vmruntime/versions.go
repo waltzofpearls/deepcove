@@ -29,6 +29,8 @@ const (
 	// PasstVersion gives the guest a network with no privileges on the host. Named by commit, because
 	// their own versions carry underscores that would fight the separator in a file name.
 	PasstVersion = "7e8d49b"
+	// OpenVMMVersion is the Windows VMM, as a commit of github.com/waltzofpearls/openvmm.
+	OpenVMMVersion = "75f4cf9"
 )
 
 // Arches are the architectures every artifact is built for.
@@ -41,6 +43,7 @@ type Artifacts struct {
 	CloudHypervisor Artifact    `json:"cloud_hypervisor"`
 	Virtiofsd       Artifact    `json:"virtiofsd"`
 	Passt           Artifact    `json:"passt"`
+	OpenVMM         Artifact    `json:"openvmm"`
 }
 
 type Artifact struct {
@@ -68,6 +71,10 @@ func Versions() Artifacts {
 		},
 		Virtiofsd: Artifact{Version: VirtiofsdVersion, Assets: assetsByArch(VirtiofsdAsset)},
 		Passt:     Artifact{Version: PasstVersion, Assets: assetsByArch(PasstAsset)},
+		OpenVMM: Artifact{
+			Version: OpenVMMVersion,
+			Assets:  map[string]string{OpenVMMArch: OpenVMMAsset(OpenVMMArch)},
+		},
 	}
 }
 
@@ -96,4 +103,12 @@ func VirtiofsdAsset(goarch string) string {
 
 func PasstAsset(goarch string) string {
 	return fmt.Sprintf("passt_%s_linux-%s.tar.gz", PasstVersion, goarch)
+}
+
+// OpenVMMArch is the one architecture OpenVMM is built for.
+const OpenVMMArch = "amd64"
+
+// OpenVMMAsset names the release file that carries openvmm.exe.
+func OpenVMMAsset(goarch string) string {
+	return fmt.Sprintf("openvmm_%s_windows-%s.tar.gz", OpenVMMVersion, goarch)
 }

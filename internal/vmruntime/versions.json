@@ -27,5 +27,11 @@
       "amd64": "passt_7e8d49b_linux-amd64.tar.gz",
       "arm64": "passt_7e8d49b_linux-arm64.tar.gz"
     }
+  },
+  "openvmm": {
+    "version": "75f4cf9",
+    "assets": {
+      "amd64": "openvmm_75f4cf9_windows-amd64.tar.gz"
+    }
   }
 }

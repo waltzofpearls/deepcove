@@ -71,6 +71,7 @@ func TestUnavailableReason(t *testing.T) {
 	}{
 		{runtime: RuntimeAppleVF, want: "The virtual machine runtime isn't responding."},
 		{runtime: RuntimeCloudHV, want: "The virtual machine runtime isn't responding."},
+		{runtime: RuntimeOpenVMM, want: "The virtual machine runtime isn't responding."},
 		{runtime: RuntimeSandboxless, want: "tmux isn't installed. Sessions with no sandbox need it."},
 		{runtime: "something new", want: "This runtime isn't available right now."},
 	}

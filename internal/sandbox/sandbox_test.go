@@ -82,3 +82,42 @@ func TestValidateSpec(t *testing.T) {
 		})
 	}
 }
+
+func TestIsSameFolderOrInside(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(root, "ilk")
+	lookalike := filepath.Join(root, "\u0130lk")
+	for _, dir := range []string{filepath.Join(folder, "code"), filepath.Join(lookalike, "code")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = os.Stat(filepath.Join(root, "ILK"))
+	diskIgnoresCase := err == nil
+	notCreated := filepath.Join(root, "later")
+	cases := []struct {
+		name   string
+		path   string
+		folder string
+		want   bool
+	}{
+		{name: "the folder itself", path: folder, folder: folder, want: true},
+		{name: "a folder inside it", path: filepath.Join(folder, "code"), folder: folder, want: true},
+		{name: "a folder inside it that is not created yet", path: filepath.Join(folder, "new", "deeper"), folder: folder, want: true},
+		{name: "the folder beside it", path: filepath.Join(root, "other"), folder: folder},
+		{name: "typed in other case", path: filepath.Join(root, "ILK", "code"), folder: folder, want: diskIgnoresCase},
+		{name: "a different folder whose name only lower cases the same", path: filepath.Join(lookalike, "code"), folder: folder},
+		{name: "a folder not created yet, typed in other case", path: filepath.Join(root, "LATER", "code"), folder: notCreated,
+			want: runtime.GOOS == "darwin" || runtime.GOOS == "windows"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isSameFolderOrInside(tc.path, tc.folder); got != tc.want {
+				t.Errorf("isSameFolderOrInside(%q, %q) = %v, want %v", tc.path, tc.folder, got, tc.want)
+			}
+		})
+	}
+}

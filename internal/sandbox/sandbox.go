@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -400,7 +401,7 @@ func validateSharedFolder(m SharedFolder, roots ShareRoots) error {
 	if m.HostPath == "" {
 		return fmt.Errorf("host path is empty")
 	}
-	if !filepath.IsAbs(m.GuestPath) {
+	if !path.IsAbs(m.GuestPath) {
 		return fmt.Errorf("guest path %q is not absolute", m.GuestPath)
 	}
 	if !filepath.IsAbs(m.HostPath) {
@@ -434,20 +435,21 @@ func validateSharedFolder(m SharedFolder, roots ShareRoots) error {
 	return fmt.Errorf("%s can't be shared: only folders inside %s can", m.HostPath, allowed)
 }
 
-// isSameFolderOrInside reports whether path is folder or inside it. The spellings are compared first,
-// ignoring case on macOS, whose disk ignores it too, so this holds even for a folder not created yet.
-// Where both exist, the folders themselves are compared, which catches any other spelling of the same one.
+// isSameFolderOrInside reports whether path is folder or inside it. Where folder exists the disk decides.
+// Where it does not yet, the spelling does, ignoring case on macOS and Windows.
 func isSameFolderOrInside(path, folder string) bool {
-	spelledPath, spelledFolder := path, folder
-	if runtime.GOOS == "darwin" {
-		spelledPath, spelledFolder = strings.ToLower(path), strings.ToLower(folder)
-	}
-	if spelledPath == spelledFolder || strings.HasPrefix(spelledPath, spelledFolder+string(filepath.Separator)) {
+	if path == folder || strings.HasPrefix(path, folder+string(filepath.Separator)) {
 		return true
+	}
+	spelledAlikeIgnoringCase := false
+	if ignoreCase := caseIgnoredByThisDisk(); ignoreCase != nil {
+		spelledPath, spelledFolder := ignoreCase(path), ignoreCase(folder)
+		spelledAlikeIgnoringCase = spelledPath == spelledFolder ||
+			strings.HasPrefix(spelledPath, spelledFolder+string(filepath.Separator))
 	}
 	folderInfo, err := os.Stat(folder)
 	if err != nil {
-		return false
+		return spelledAlikeIgnoringCase
 	}
 	for current := path; ; current = filepath.Dir(current) {
 		if info, err := os.Stat(current); err == nil && os.SameFile(info, folderInfo) {
@@ -457,6 +459,16 @@ func isSameFolderOrInside(path, folder string) bool {
 			return false
 		}
 	}
+}
+
+func caseIgnoredByThisDisk() func(string) string {
+	switch runtime.GOOS {
+	case "darwin":
+		return strings.ToLower
+	case "windows":
+		return strings.ToUpper
+	}
+	return nil
 }
 
 // ResolveSymlinks follows every link in path, so a link inside an allowed root cannot point a share

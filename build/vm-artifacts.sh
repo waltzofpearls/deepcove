@@ -188,6 +188,30 @@ build_passt() {
 	make_package "$out" "$(read_asset_for passt)" passt NOTICE "passt-$commit.tar.gz"
 }
 
+build_openvmm() {
+	local commit src out
+	if [ "$arch" != amd64 ]; then
+		echo "openvmm is built for windows/amd64 only, not $arch" >&2
+		exit 1
+	fi
+	commit=$(read_version_for openvmm)
+	src="$work/openvmm"
+	out="$work/out-openvmm"
+	mkdir -p "$out"
+
+	git clone -q --filter=blob:none https://github.com/waltzofpearls/openvmm.git "$src"
+	git -C "$src" -c advice.detachedHead=false checkout -q "$commit"
+	(
+		cd "$src"
+		cargo xflowey restore-packages
+		cargo xwin build --release -p openvmm --target x86_64-pc-windows-msvc
+	)
+	cp "$src/target/x86_64-pc-windows-msvc/release/openvmm.exe" "$out/openvmm.exe"
+	write_notice "$out" openvmm "$commit" MIT \
+		"https://github.com/waltzofpearls/openvmm/tree/$commit" "$src/LICENSE"
+	make_package "$out" "$(read_asset_for openvmm)" openvmm.exe NOTICE
+}
+
 mkdir -p "$out_dir"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -198,6 +222,7 @@ for artifact in "$@"; do
 		cloud-hypervisor) download_cloud_hypervisor ;;
 		virtiofsd) build_virtiofsd ;;
 		passt) build_passt ;;
+		openvmm) build_openvmm ;;
 		*) echo "unknown artifact: $artifact" >&2; exit 1 ;;
 	esac
 done

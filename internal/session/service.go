@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1047,7 +1048,7 @@ func validateSharedFolderRequests(reqs []SharedFolderRequest) ([]sandbox.SharedF
 		if m.GuestPath == "" {
 			return nil, fmt.Errorf("%w: shared_folders[%d]: guest_path is required", ErrSharedFolderInvalid, i)
 		}
-		target := filepath.Clean(m.GuestPath)
+		target := path.Clean(m.GuestPath)
 		// /root and anything under it may not be shared (see underAgentHome). /workspace is
 		// intentionally NOT reserved: it's the conventional place to share your code.
 		if underAgentHome(target) {

@@ -7,11 +7,12 @@ import type { RuntimesInfo, Session, SessionResources } from '#lib/api/types.ts'
 
 export const RUNTIME_APPLEVF = 'applevf';
 export const RUNTIME_CLOUDHV = 'cloudhv';
+export const RUNTIME_OPENVMM = 'openvmm';
 export const RUNTIME_SANDBOXLESS = 'sandboxless';
 
 // One VM runtime name per hypervisor, mirroring vmRuntimes on the server. A node offers at most one of
 // them, so these never appear side by side in a picker.
-const VM_RUNTIMES = [RUNTIME_APPLEVF, RUNTIME_CLOUDHV];
+const VM_RUNTIMES = [RUNTIME_APPLEVF, RUNTIME_CLOUDHV, RUNTIME_OPENVMM];
 
 // usableRuntimes is what can host a session right now. Being registered says the driver exists;
 // `unavailable` says whether it can be used at the moment, which is the half that changes.
@@ -197,6 +198,7 @@ export function runtimeLabel(name: string): string {
   switch (name) {
     case RUNTIME_APPLEVF:
     case RUNTIME_CLOUDHV:
+    case RUNTIME_OPENVMM:
       return 'Virtual machine';
     case RUNTIME_SANDBOXLESS:
       return 'No sandbox';
@@ -210,6 +212,7 @@ export function runtimeHint(name: string): string {
   switch (name) {
     case RUNTIME_APPLEVF:
     case RUNTIME_CLOUDHV:
+    case RUNTIME_OPENVMM:
       return 'Its own Linux kernel, so the session is fully isolated from your machine. Slower to start.';
     case RUNTIME_SANDBOXLESS:
       return "Runs directly on the host machine, with that machine's files, network and logins. Nothing is isolated.";

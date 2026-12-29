@@ -4,7 +4,7 @@
   import { Button } from '#lib/components/ui/button/index.ts';
   import { api } from '#lib/api/client.ts';
   import type { FsEntry, SessionHost } from '#lib/api/types.ts';
-  import { splitPath } from '#lib/util/path.ts';
+  import { splitPath, withTrailingSeparator } from '#lib/util/path.ts';
   import FolderPicker from './FolderPicker.svelte';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -67,7 +67,7 @@
       .fsList(undefined, host)
       .then((res) =>
         untrack(() => {
-          if (value === '' || nodeChanged) value = res.path + '/';
+          if (value === '' || nodeChanged) value = withTrailingSeparator(res.path);
           seededFor = key;
         }),
       )

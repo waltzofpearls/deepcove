@@ -1,5 +1,3 @@
-//go:build !windows
-
 package cli
 
 import (
@@ -14,9 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/waltzofpearls/deepcove/internal/sandbox/sandboxless"
-	"github.com/waltzofpearls/deepcove/internal/session"
 )
 
 // piInstallTimeLimit is how long installing Pi on this node may take, as for a session with no sandbox.
@@ -33,8 +28,8 @@ type piOnThisNode struct {
 	// nodeRun ends when the node shuts down. An install lasts longer than the request that needed it.
 	nodeRun context.Context
 	logger  *slog.Logger
-	// install runs the install command with HOME at home. A field so a test can stand in for it.
-	install func(ctx context.Context, home, command string) (string, error)
+	// install puts Pi under home. A field so a test can stand in for it.
+	install func(ctx context.Context, home string) (string, error)
 
 	mu           sync.Mutex
 	isInstalling bool
@@ -43,25 +38,24 @@ type piOnThisNode struct {
 func newPiOnThisNode(nodeRun context.Context, dataDir string, logger *slog.Logger) *piOnThisNode {
 	return &piOnThisNode{
 		home: filepath.Join(dataDir, "pi-on-node"), nodeRun: nodeRun, logger: logger,
-		// The installer a session with no sandbox uses: it stops everything it started when ctx ends.
-		install: sandboxless.RunInstall,
+		install: installPi,
 	}
 }
 
 // run runs pi with args, with configDir as Pi's config folder. What Pi prints is dropped: it can be a
 // login.
 func (p *piOnThisNode) run(ctx context.Context, configDir string, args ...string) error {
-	path, err := p.installedPath()
+	program, leadingArgs, err := p.installedProgram()
 	if err != nil {
 		return err
 	}
 	var problems bytes.Buffer
-	cmd := exec.CommandContext(ctx, path, args...)
+	cmd := exec.CommandContext(ctx, program, append(leadingArgs, args...)...)
 	// Not held up by anything Pi started that outlives it.
 	cmd.WaitDelay = time.Second
 	// PI_OFFLINE skips the version check and the downloads Pi does at start. Renewing still reaches
 	// the vendor.
-	cmd.Env = append(os.Environ(), "HOME="+p.home, "PI_CODING_AGENT_DIR="+configDir, "PI_OFFLINE=1")
+	cmd.Env = append(append(os.Environ(), piHomeEnv(p.home)...), "PI_CODING_AGENT_DIR="+configDir, "PI_OFFLINE=1")
 	cmd.Stderr = &problems
 	if err := cmd.Run(); err != nil {
 		firstLine, _, _ := strings.Cut(strings.TrimSpace(problems.String()), "\n")
@@ -70,24 +64,24 @@ func (p *piOnThisNode) run(ctx context.Context, configDir string, args ...string
 	return nil
 }
 
-// installedPath is where Pi is on this node. When it is nowhere, an install starts in the background
-// and this fails for now: installing can take longer than a login request may.
-func (p *piOnThisNode) installedPath() (string, error) {
-	installed := filepath.Join(p.home, ".local", "bin", "pi")
-	if onPath, err := exec.LookPath("pi"); err == nil {
-		return onPath, nil
+// installedProgram is how to run Pi on this node: the program, and the arguments that go before Pi's own.
+// When Pi is nowhere, an install starts in the background and this fails for now: installing can take
+// longer than a login request may.
+func (p *piOnThisNode) installedProgram() (string, []string, error) {
+	if program, leadingArgs, ok := piOnPath(); ok {
+		return program, leadingArgs, nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.isInstalling {
-		return "", errPiIsBeingInstalled
+		return "", nil, errPiIsBeingInstalled
 	}
-	if info, err := os.Stat(installed); err == nil && info.Mode()&0o111 != 0 {
-		return installed, nil
+	if program, leadingArgs, ok := installedPi(p.home); ok {
+		return program, leadingArgs, nil
 	}
 	p.isInstalling = true
 	go p.installInBackground()
-	return "", errPiIsBeingInstalled
+	return "", nil, errPiIsBeingInstalled
 }
 
 // installInBackground installs Pi on the node's own time, not a request's.
@@ -97,7 +91,7 @@ func (p *piOnThisNode) installInBackground() {
 	err := os.MkdirAll(p.home, 0o700)
 	if err == nil {
 		var out string
-		if out, err = p.install(ctx, p.home, session.PiInstallCommand()); err != nil {
+		if out, err = p.install(ctx, p.home); err != nil {
 			lastLine := strings.TrimSpace(out)
 			if cut := strings.LastIndex(lastLine, "\n"); cut >= 0 {
 				lastLine = lastLine[cut+1:]

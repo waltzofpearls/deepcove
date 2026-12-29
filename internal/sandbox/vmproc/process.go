@@ -1,13 +1,11 @@
 package vmproc
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -20,6 +18,7 @@ const (
 type Process struct {
 	name    string
 	cmd     *exec.Cmd
+	group   *processGroup
 	exited  chan struct{}
 	waitErr error
 }
@@ -33,16 +32,16 @@ func Start(name, binary string, argv []string) (*Process, error) {
 func StartIn(name, binary, workDir string, argv []string) (*Process, error) {
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir = workDir
-	// Its own process group, so stopping it takes anything it started with it.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The process's own diagnostics, which are not the guest console.
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Start(); err != nil {
+	group, err := startInOwnGroup(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("vmproc: start %s: %w", CommandLine(binary, argv), err)
 	}
-	process := &Process{name: name, cmd: cmd, exited: make(chan struct{})}
+	process := &Process{name: name, cmd: cmd, group: group, exited: make(chan struct{})}
 	go func() {
 		process.waitErr = cmd.Wait()
+		group.release()
 		close(process.exited)
 	}()
 	return process, nil
@@ -70,31 +69,21 @@ func (c *Process) WaitStopped(timeout time.Duration) error {
 	}
 }
 
-// Stop signals the process group, then kills it if it will not go.
+// Stop asks the process group to stop, then kills it if it will not go.
 func (c *Process) Stop() error {
 	if !c.Running() {
 		return nil
 	}
-	if err := c.signalGroup(syscall.SIGTERM); err != nil {
+	if err := c.group.askToStop(); err != nil {
 		return err
 	}
 	if err := c.WaitStopped(killTimeout); err == nil {
 		return nil
 	}
-	if err := c.signalGroup(syscall.SIGKILL); err != nil {
+	if err := c.group.kill(); err != nil {
 		return err
 	}
 	return c.WaitStopped(killTimeout)
-}
-
-// signalGroup signals the process and anything it started. It leads its own group, so a helper it
-// spawned cannot outlive it.
-func (c *Process) signalGroup(sig syscall.Signal) error {
-	err := syscall.Kill(-c.cmd.Process.Pid, sig)
-	if err == nil || errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrProcessDone) {
-		return nil
-	}
-	return err
 }
 
 // WaitForFile blocks until path exists, the process exits, or the wait runs out.

@@ -170,10 +170,18 @@ func (s *imageStore) buildBase(img v1.Image, path string) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("flush image: %w", err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return fmt.Errorf("commit image: %w", err)
+	return commitImage(tmpPath, path)
+}
+
+func commitImage(tmpPath, path string) error {
+	err := os.Rename(tmpPath, path)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if _, statErr := os.Stat(path); statErr == nil {
+		return nil
+	}
+	return fmt.Errorf("commit image: %w", err)
 }
 
 // cachePath maps an image digest to its on disk ext4 path. The digest is "sha256:<hex>"; the algorithm

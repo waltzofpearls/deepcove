@@ -29,7 +29,7 @@ type Relay struct {
 
 // ServeGuest starts answering CONNECT requests on socketPath.
 func ServeGuest(socketPath string, dial DialFunc) (*Relay, error) {
-	if err := checkSocketPath(socketPath); err != nil {
+	if err := CheckSocketPath(socketPath); err != nil {
 		return nil, err
 	}
 	_ = RemoveSocket(socketPath)

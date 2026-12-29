@@ -737,3 +737,43 @@ func TestDriver_proxiedKeysOn(t *testing.T) {
 		t.Error("a driver with no lookup gave one, want none so the proxy keeps no keys")
 	}
 }
+
+func TestSizeNewDisk(t *testing.T) {
+	cases := []struct {
+		name       string
+		closeFirst bool
+		wantErr    bool
+	}{
+		{name: "a new disk gets its size"},
+		{name: "a disk that cannot be sized is removed", closeFirst: true, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "disk.img")
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = file.Close() }()
+			if tc.closeFirst {
+				if err := file.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = sizeNewDisk(file, path, 1<<20)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("sizeNewDisk = %v, want an error: %v", err, tc.wantErr)
+			}
+			info, statErr := os.Stat(path)
+			if tc.wantErr {
+				if !os.IsNotExist(statErr) {
+					t.Errorf("the disk is still there: %v", statErr)
+				}
+				return
+			}
+			if statErr != nil || info.Size() != 1<<20 {
+				t.Errorf("disk size = %v, %v, want %d", info, statErr, 1<<20)
+			}
+		})
+	}
+}

@@ -151,7 +151,7 @@ func (s *Service) unavailableRuntimes(ctx context.Context) map[string]string {
 // what the user has to do about it differs.
 func unavailableReason(runtime string) string {
 	switch runtime {
-	case RuntimeAppleVF, RuntimeCloudHV:
+	case RuntimeAppleVF, RuntimeCloudHV, RuntimeOpenVMM:
 		return "The virtual machine runtime isn't responding."
 	case RuntimeSandboxless:
 		return "tmux isn't installed. Sessions with no sandbox need it."

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -675,7 +676,7 @@ func (d *Driver) validateSpec(spec sandbox.SandboxSpec) error {
 		return fmt.Errorf("vm: spec.Cmd is required; it is the session entrypoint the guest runs")
 	}
 	for _, m := range spec.SharedFolders {
-		target := filepath.Clean(m.GuestPath)
+		target := path.Clean(m.GuestPath)
 		if target == sandbox.SandboxedAgentHome || strings.HasPrefix(target, sandbox.SandboxedAgentHome+"/") {
 			return fmt.Errorf("vm: %s is the agent's home, so no folder can be shared at %s",
 				sandbox.SandboxedAgentHome, m.GuestPath)
@@ -712,11 +713,22 @@ func (d *Driver) homeDisk(spec sandbox.SandboxSpec) (string, error) {
 		return "", fmt.Errorf("vm: create home disk: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	if err := f.Truncate(homeDiskBytes); err != nil {
-		_ = os.Remove(path)
+	if err := sizeNewDisk(f, path, homeDiskBytes); err != nil {
 		return "", fmt.Errorf("vm: size home disk: %w", err)
 	}
 	return path, nil
+}
+
+func sizeNewDisk(file *os.File, path string, size int64) error {
+	err := markSparse(file)
+	if err == nil {
+		err = file.Truncate(size)
+	}
+	if err != nil {
+		_ = file.Close()
+		_ = os.Remove(path)
+	}
+	return err
 }
 
 // swapDiskBytes is the ceiling for spill, not an allocation: the file is sparse, so it costs only what
@@ -752,8 +764,7 @@ func (d *Driver) swapDisk(sandboxID sandbox.ID, memory uint64) (string, error) {
 	if err := f.Truncate(0); err != nil {
 		return "", fmt.Errorf("vm: reset swap disk: %w", err)
 	}
-	if err := f.Truncate(size); err != nil {
-		_ = os.Remove(path)
+	if err := sizeNewDisk(f, path, size); err != nil {
 		return "", fmt.Errorf("vm: size swap disk: %w", err)
 	}
 	return path, nil
