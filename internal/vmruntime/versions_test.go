@@ -20,6 +20,8 @@ func TestAssetNames(t *testing.T) {
 			want: "virtiofsd_" + VirtiofsdVersion + "_linux-arm64.tar.gz"},
 		{name: "passt", got: PasstAsset("amd64"),
 			want: "passt_" + PasstVersion + "_linux-amd64.tar.gz"},
+		{name: "openvmm names windows", got: OpenVMMAsset("amd64"),
+			want: "openvmm_" + OpenVMMVersion + "_windows-amd64.tar.gz"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,5 +59,24 @@ func TestVersionsJSONIsCurrent(t *testing.T) {
 	}
 	if string(got) != string(want)+"\n" {
 		t.Fatal("versions.json is stale: run go generate ./internal/vmruntime")
+	}
+}
+
+func TestVersions_OpenVMM(t *testing.T) {
+	cases := []struct {
+		name   string
+		goarch string
+		want   string
+	}{
+		{name: "the one architecture it is built for", goarch: OpenVMMArch, want: OpenVMMAsset(OpenVMMArch)},
+		{name: "an architecture it is not built for", goarch: "arm64", want: ""},
+	}
+	assets := Versions().OpenVMM.Assets
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := assets[tc.goarch]; got != tc.want {
+				t.Errorf("asset for %s = %q, want %q", tc.goarch, got, tc.want)
+			}
+		})
 	}
 }

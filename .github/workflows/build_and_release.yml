@@ -122,7 +122,9 @@ jobs:
           mkdir -p dist/release
           tags=$(gh release list --limit 30 --json tagName --jq '.[].tagName')
           missing=""
-          for artifact in guest-kernel cloud-hypervisor virtiofsd passt; do
+          artifacts="guest-kernel cloud-hypervisor virtiofsd passt"
+          if [ "${{ matrix.arch }}" = amd64 ]; then artifacts="$artifacts openvmm"; fi
+          for artifact in $artifacts; do
             asset=$(jq -er --arg arch "${{ matrix.arch }}" \
               ".[\"${artifact//-/_}\"].assets[\$arch]" internal/vmruntime/versions.json)
             for tag in $tags; do

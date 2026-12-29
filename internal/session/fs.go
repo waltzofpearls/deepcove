@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -48,10 +49,11 @@ func (s *Service) handleFsList(w http.ResponseWriter, r *http.Request) {
 	path = filepath.Clean(path)
 
 	// Confine to the home subtree. Allow home itself and anything beneath it.
-	if path != home && !strings.HasPrefix(path, home+string(os.PathSeparator)) {
+	rules := hostPathRules()
+	if !rules.isOrIsUnder(home, path) {
 		// A folder on the way to home points at home instead of refusing. Typing "/" or "/Users" then
 		// suggests the one place listing is allowed, rather than a 403 per keystroke.
-		if onTheWayTo(home, path) {
+		if rules.onTheWayTo(home, path) {
 			// Named relative to what was typed, so the client's own prefix filter still matches it.
 			// Building it by trimming a prefix broke at "/", where the prefix is "//" and nothing
 			// matches, leaving the whole path as the name.
@@ -98,20 +100,48 @@ func (s *Service) handleFsList(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 
 	parent := ""
-	if path != home {
+	if !rules.same(path, home) {
 		parent = filepath.Dir(path)
 	}
 	writeJSON(w, http.StatusOK, FsListResponse{Path: path, Parent: parent, Entries: entries})
 }
 
+type pathRules struct {
+	separator   string
+	ignoresCase bool
+}
+
+func hostPathRules() pathRules {
+	return pathRules{separator: string(os.PathSeparator), ignoresCase: runtime.GOOS == "windows"}
+}
+
+// comparable is path in the form two paths are compared in. Windows compares names in upper case, one
+// letter at a time, which is what strings.ToUpper does and strings.EqualFold does not.
+func (r pathRules) comparable(path string) string {
+	if r.ignoresCase {
+		return strings.ToUpper(path)
+	}
+	return path
+}
+
+func (r pathRules) same(first, second string) bool {
+	return r.comparable(first) == r.comparable(second)
+}
+
+func (r pathRules) isUnder(dir, path string) bool {
+	dir, path = r.comparable(dir), r.comparable(path)
+	if !strings.HasSuffix(dir, r.separator) {
+		dir += r.separator
+	}
+	return len(path) > len(dir) && strings.HasPrefix(path, dir)
+}
+
+func (r pathRules) isOrIsUnder(dir, path string) bool {
+	return r.same(dir, path) || r.isUnder(dir, path)
+}
+
 // onTheWayTo reports whether dir is an ancestor of target, such as "/" or "/Users" for a home under
 // "/Users/you".
-func onTheWayTo(target, dir string) bool {
-	if dir == target {
-		return false
-	}
-	if dir == string(os.PathSeparator) {
-		return true
-	}
-	return strings.HasPrefix(target, dir+string(os.PathSeparator))
+func (r pathRules) onTheWayTo(target, dir string) bool {
+	return r.isUnder(dir, target)
 }

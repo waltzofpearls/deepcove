@@ -21,7 +21,7 @@ const (
 
 // DialGuest opens a connection to a service the guest is listening on.
 func DialGuest(ctx context.Context, socketPath string, port uint32) (net.Conn, error) {
-	if err := checkSocketPath(socketPath); err != nil {
+	if err := CheckSocketPath(socketPath); err != nil {
 		return nil, err
 	}
 	var dialer net.Dialer
@@ -76,7 +76,7 @@ func readLine(conn net.Conn) (string, error) {
 // ListenGuest listens for connections the guest opens to a host port.
 func ListenGuest(socketPath string, port uint32) (net.Listener, error) {
 	path := HostPortPath(socketPath, port)
-	if err := checkSocketPath(path); err != nil {
+	if err := CheckSocketPath(path); err != nil {
 		return nil, err
 	}
 	// A crashed VM leaves its socket behind, and bind fails on an existing path.
@@ -88,7 +88,8 @@ func ListenGuest(socketPath string, port uint32) (net.Listener, error) {
 	return listener, nil
 }
 
-func checkSocketPath(path string) error {
+// CheckSocketPath reports whether path fits the length limit for a socket path.
+func CheckSocketPath(path string) error {
 	if len(path) > maxSocketPath {
 		return fmt.Errorf("vmproc: the socket path is %d bytes, over the %d byte limit: %s",
 			len(path), maxSocketPath, path)

@@ -20,6 +20,8 @@ const (
 	// RuntimeCloudHV runs each session in its own Linux VM via Cloud Hypervisor. Linux only, and only
 	// when KVM is usable and the VM artifacts are present.
 	RuntimeCloudHV = "cloudhv"
+	// RuntimeOpenVMM runs each session in its own Linux VM via OpenVMM. Windows only.
+	RuntimeOpenVMM = "openvmm"
 	// RuntimeSandboxless runs each session on the machine itself, with no VM and no container. For a
 	// machine that is already the boundary. Needs tmux, which it cannot install.
 	RuntimeSandboxless = "sandboxless"
@@ -34,7 +36,7 @@ func SandboxesOutliveDeepcove(runtime string) bool {
 
 // vmRuntimes are the runtime names that boot a VM, one per hypervisor. A node offers at most one of
 // them, because a host has one hypervisor worth using.
-var vmRuntimes = []string{RuntimeAppleVF, RuntimeCloudHV}
+var vmRuntimes = []string{RuntimeAppleVF, RuntimeCloudHV, RuntimeOpenVMM}
 
 // runtimeBootsVMs reports whether a runtime gives each machine its own kernel.
 func runtimeBootsVMs(name string) bool {
@@ -152,7 +154,7 @@ func (s *Service) pickVMRuntime(requested string) (string, error) {
 // runtimeOrder is the order runtimes are offered in, strongest isolation first. Map iteration is random,
 // so without this the picker reshuffles between restarts and there is no stable "first" option to land
 // on. A runtime not named here sorts last, alphabetically, rather than disappearing.
-var runtimeOrder = []string{RuntimeAppleVF, RuntimeCloudHV, RuntimeSandboxless}
+var runtimeOrder = []string{RuntimeAppleVF, RuntimeCloudHV, RuntimeOpenVMM, RuntimeSandboxless}
 
 // Runtimes lists the runtimes this node provides, so the UI can offer them and the create path can
 // validate a requested one. The order is deliberate and stable; see runtimeOrder.

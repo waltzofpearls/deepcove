@@ -19,6 +19,10 @@ func TestSharedFolderFlagSet(t *testing.T) {
 		{name: "a guest path is required", value: "/code", wantErr: true},
 		{name: "an unknown third part is refused", value: "/code:/workspace:readonly", wantErr: true},
 		{name: "too many parts", value: "/a:/b:ro:extra", wantErr: true},
+		{name: "a windows drive letter", value: `C:\Users\ana\code:/workspace`, want: session.SharedFolderRequest{HostPath: `C:\Users\ana\code`, GuestPath: "/workspace"}},
+		{name: "a windows drive letter, read only", value: `d:\data:/seed:ro`, want: session.SharedFolderRequest{HostPath: `d:\data`, GuestPath: "/seed", ReadOnly: true}},
+		{name: "a windows drive letter with no guest path", value: `C:\Users\ana\code`, wantErr: true},
+		{name: "a windows drive letter with too many parts", value: `C:\code:/a:ro:extra`, wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

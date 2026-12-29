@@ -1,8 +1,8 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 package cli
 
-// newVMRuntime has nothing to build here: Apple VF is macOS only and Cloud Hypervisor is Linux only.
+// newVMRuntime has nothing to build here: every VM runtime needs macOS, Linux or Windows.
 func newVMRuntime(runtimeDeps) runtimeEntry {
 	return runtimeEntry{}
 }

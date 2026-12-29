@@ -10,7 +10,7 @@
   import { Input } from '#lib/components/ui/input/index.ts';
   import { api, ApiError } from '#lib/api/client.ts';
   import type { FsEntry, SessionHost } from '#lib/api/types.ts';
-  import { pickerQuery } from '#lib/util/path.ts';
+  import { parentPath, pickerQuery, withTrailingSeparator } from '#lib/util/path.ts';
   import Folder from '@lucide/svelte/icons/folder';
   import House from '@lucide/svelte/icons/house';
   import CornerLeftUp from '@lucide/svelte/icons/corner-left-up';
@@ -50,12 +50,12 @@
       path = res.path;
       parent = res.parent;
       entries = res.entries;
-      enteredPath = res.path === '/' ? '/' : res.path + '/';
+      enteredPath = withTrailingSeparator(res.path);
       loadedPath = enteredPath;
     } catch (e) {
       // A folder that isn't there yet, like a new session's, opens at the nearest one that is.
       if (p && e instanceof ApiError && e.status === 404) {
-        const up = p.replace(/\/+$/, '').replace(/\/[^/]*$/, '') || '/';
+        const up = parentPath(p);
         if (up !== p) {
           await load(up);
           return;

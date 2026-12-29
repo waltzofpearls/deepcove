@@ -11,7 +11,7 @@
   import { Input } from '#lib/components/ui/input/index.ts';
   import HostPathField from './HostPathField.svelte';
   import { preflight } from '#lib/stores/preflight.svelte.ts';
-  import { looksLikePath } from '#lib/util/path.ts';
+  import { looksLikeGuestPath, looksLikePath } from '#lib/util/path.ts';
   import VMSizePicker from './VMSizePicker.svelte';
   import {
     customWorkspaceVMTitleNote,
@@ -90,8 +90,8 @@
     </p>
   {/if}
   {#if hostRootTyped && !looksLikePath(hostRoot)}
-    <p class="text-xs text-destructive">Enter a full path, starting with /.</p>
-  {:else if guestRootTyped && !looksLikePath(guestRoot ?? '')}
+    <p class="text-xs text-destructive">Enter a full path.</p>
+  {:else if guestRootTyped && !looksLikeGuestPath(guestRoot ?? '')}
     <p class="text-xs text-destructive">The folder in the VM needs a full path, starting with /.</p>
   {:else}
     <p class="text-xs text-muted-foreground">

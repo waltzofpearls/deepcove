@@ -73,6 +73,9 @@ func (f *sharedFolderFlag) String() string { return fmt.Sprintf("%v", f.values) 
 
 func (f *sharedFolderFlag) Set(value string) error {
 	parts := strings.Split(value, ":")
+	if len(parts) >= 2 && isDriveLetter(parts[0]) {
+		parts = append([]string{parts[0] + ":" + parts[1]}, parts[2:]...)
+	}
 	if len(parts) < 2 || len(parts) > 3 {
 		return fmt.Errorf("share %q: expected HOST:GUEST[:ro]", value)
 	}
@@ -88,6 +91,14 @@ func (f *sharedFolderFlag) Set(value string) error {
 	}
 	f.values = append(f.values, folder)
 	return nil
+}
+
+func isDriveLetter(part string) bool {
+	if len(part) != 1 {
+		return false
+	}
+	letter := part[0]
+	return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z')
 }
 
 // shortIDLength is how much of an id `deepcove ls` shows.

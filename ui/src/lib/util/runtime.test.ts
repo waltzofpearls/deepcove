@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   RUNTIME_APPLEVF,
   RUNTIME_CLOUDHV,
+  RUNTIME_OPENVMM,
   RUNTIME_SANDBOXLESS,
   bootsVMs,
   usableRuntimes,
@@ -25,6 +26,7 @@ describe('runtimeLabel', () => {
     expect(runtimeLabel(RUNTIME_SANDBOXLESS)).toBe('No sandbox');
     expect(runtimeLabel(RUNTIME_APPLEVF)).toContain('Virtual machine');
     expect(runtimeLabel(RUNTIME_CLOUDHV)).toContain('Virtual machine');
+    expect(runtimeLabel(RUNTIME_OPENVMM)).toContain('Virtual machine');
   });
 
   // A node may offer a runtime this build predates; showing its raw name beats showing nothing.
@@ -387,6 +389,7 @@ describe('bootsVMs', () => {
   const cases: { name: string; runtime: string; want: boolean }[] = [
     { name: 'apple virtualization', runtime: RUNTIME_APPLEVF, want: true },
     { name: 'cloud hypervisor', runtime: RUNTIME_CLOUDHV, want: true },
+    { name: 'openvmm', runtime: RUNTIME_OPENVMM, want: true },
     { name: 'no sandbox', runtime: RUNTIME_SANDBOXLESS, want: false },
     { name: 'no runtime at all', runtime: '', want: false },
     { name: 'a runtime this build does not know', runtime: 'firecracker', want: false },

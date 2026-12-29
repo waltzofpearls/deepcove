@@ -54,6 +54,21 @@ RUN vm-artifacts "$TARGETARCH" virtiofsd
 FROM scratch AS virtiofsd
 COPY --from=build-virtiofsd /out/ /
 
+FROM rust:1-slim AS build-openvmm
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates clang clang-tools curl git jq \
+		libarchive-tools lld llvm \
+	&& rm -rf /var/lib/apt/lists/* \
+	&& rustup target add x86_64-pc-windows-msvc \
+	&& cargo install cargo-xwin --locked
+COPY build/vm-artifacts.sh /usr/local/bin/vm-artifacts
+COPY internal/vmruntime/versions.json /versions.json
+ENV VM_VERSIONS=/versions.json OUT_DIR=/out
+RUN vm-artifacts amd64 openvmm
+
+FROM scratch AS openvmm
+COPY --from=build-openvmm /out/ /
+
 FROM scratch AS all
 COPY --from=build-guest-kernel /out/ /
 COPY --from=build-cloud-hypervisor /out/ /

@@ -476,6 +476,7 @@ func TestSandboxesOutliveDeepcove(t *testing.T) {
 		{runtime: RuntimeSandboxless, want: true},
 		{runtime: RuntimeAppleVF},
 		{runtime: RuntimeCloudHV},
+		{runtime: RuntimeOpenVMM},
 		{runtime: "something we have never heard of"},
 	}
 	for _, tc := range cases {

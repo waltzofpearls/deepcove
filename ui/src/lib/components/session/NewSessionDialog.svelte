@@ -27,7 +27,13 @@
   import { footerClass } from './wizardFooter';
   import { loginChoices, type LoginPlace } from '#lib/util/loginMode.ts';
   import { shellQuote } from '#lib/util/shell.ts';
-  import { looksLikePath, pathInsideFolder, sessionFolderIn } from '#lib/util/path.ts';
+  import {
+    looksLikeGuestPath,
+    looksLikePath,
+    pathInsideFolder,
+    sessionFolderIn,
+    withTrailingSeparator,
+  } from '#lib/util/path.ts';
   import type {
     Agent,
     LoginMode,
@@ -358,7 +364,7 @@
   const needsWorkspaceVM = $derived(onWorkspace && workspaceVMChecked && workspaceVM === null);
   const isWorkspaceSetupReady = $derived(
     looksLikePath(draftWorkspaceRoot) &&
-      looksLikePath(draftWorkspaceGuestRoot) &&
+      looksLikeGuestPath(draftWorkspaceGuestRoot) &&
       (runtimes?.workspace_vm_sizes?.length ?? 0) > 0,
   );
   const workspaceSharedRoot = $derived(
@@ -499,12 +505,12 @@
         untrack(() => {
           // Never clobber a folder you typed, only a blank row or the last node's home.
           const first = folders[0];
-          if (first && (!first.host_path || first.host_path === previous + '/')) {
-            first.host_path = res.path + '/';
+          if (first && (!first.host_path || first.host_path === withTrailingSeparator(previous))) {
+            first.host_path = withTrailingSeparator(res.path);
           }
           // Blank only: a slow node must not overwrite a folder you typed while it answered.
           if (!workDir) {
-            workDir = res.path + '/';
+            workDir = withTrailingSeparator(res.path);
           }
         });
       })
@@ -585,7 +591,7 @@
   // folder starts at /workspace, since a second folder there would collide with it.
   function newFolderRow(guestPath: string): FolderRow {
     return {
-      host_path: homeDir ? homeDir + '/' : '',
+      host_path: homeDir ? withTrailingSeparator(homeDir) : '',
       guest_path: guestPath,
       read_only: false,
     };
@@ -609,11 +615,13 @@
     !workFolder?.host_path.trim() && folders.slice(1).some((folder) => folder.host_path.trim()),
   );
   const workFolderGuestInvalid = $derived(
-    !!workFolder?.host_path.trim() && !looksLikePath(workFolder.guest_path),
+    !!workFolder?.host_path.trim() && !looksLikeGuestPath(workFolder.guest_path),
   );
   // Each more folder needs its own place in the VM. Left empty, the row would be dropped without a word.
   const moreFolderGuestMissing = $derived(
-    folders.slice(1).some((folder) => folder.host_path.trim() && !looksLikePath(folder.guest_path)),
+    folders
+      .slice(1)
+      .some((folder) => folder.host_path.trim() && !looksLikeGuestPath(folder.guest_path)),
   );
 
   // Roll a fresh suggested name (the ↻ button).
