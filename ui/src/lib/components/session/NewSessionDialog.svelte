@@ -22,7 +22,11 @@
   import HostPathField from './HostPathField.svelte';
   import VMSizePicker from './VMSizePicker.svelte';
   import LoginModePicker from './LoginModePicker.svelte';
+  import { cn } from '#lib/utils.ts';
   import WhereItRuns from './WhereItRuns.svelte';
+  import MachinePicker from './MachinePicker.svelte';
+  import BrandLogo from '#lib/components/BrandLogo.svelte';
+  import { agentLogoName } from '#lib/util/brandLogos.ts';
   import WorkspaceVMFields from './WorkspaceVMFields.svelte';
   import { footerClass } from './wizardFooter';
   import { loginChoices, type LoginPlace } from '#lib/util/loginMode.ts';
@@ -46,6 +50,7 @@
   } from '#lib/api/types.ts';
   import {
     findLastPick,
+    machinePickHint,
     missingReasons,
     runtimeTiles,
     RUNTIME_SANDBOXLESS,
@@ -131,6 +136,8 @@
   let folders = $state<FolderRow[]>([
     { host_path: '', guest_path: '/workspace', read_only: false },
   ]);
+  let sharesFolder = $state(true);
+  const sharedFolders = $derived(sharesFolder ? folders : []);
   // The deepcove host's home dir, where the host-path picker/autocomplete starts.
   // Fetched on open so we can pre-fill the host-path field (with a trailing slash
   // so suggestions appear immediately) instead of leaving it blank.
@@ -156,44 +163,38 @@
   let pullStatus = $state('');
   let copied = $state(false);
 
-  // Each visit starts on the agent of your last session, when this build still has it. The last pick
-  // can land after the dialog opens, so it is followed until you pick an agent yourself.
-  let isAgentPicked = $state(false);
   $effect(() => {
-    if (!open || agents.length === 0) return;
-    const lastAgent = lastPick?.agent;
-    if (untrack(() => isAgentPicked)) return;
-    if (lastAgent && agents.some((known) => known.name === lastAgent)) agent = lastAgent;
-  });
-
-  $effect(() => {
-    if (!open || agents.length > 0) return;
+    void open;
+    if (agents.length > 0) return;
     api
       .listAgents()
       .then((a) => {
+        if (agents.length > 0) return;
         agents = a;
-        if (a.length > 0 && !a.find((x) => x.name === agent)) {
-          agent = a[0].name;
-        }
+        agentsError = null;
+        if (a.length > 0) agent = a[0].name;
       })
-      .catch((e) => (agentsError = String(e)));
+      .catch((e) => {
+        if (agents.length === 0) agentsError = String(e);
+      });
   });
 
+  let isNodeListKnown = $state(false);
   // Load the user's nodes on open. Connected mode reads them from the server; web node mode reads the
   // in-browser node's discovery. Best-effort: a failure just hides the selector and creates here.
   $effect(() => {
     if (!open || nodes.length > 0) return;
     if (discoveryRequired()) {
       nodes = discovery.nodes;
+      isNodeListKnown = true;
       return;
     }
     api
       .nodes()
       .then((list) => (nodes = list))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => (isNodeListKnown = true));
   });
-  // Each visit starts on your last session's node while it is online, else on this machine. A node you
-  // picked yourself stays while it is online.
   let isNodePicked = $state(false);
   const hostNodeIds = $derived(hostNodes.map((node) => node.stable_node_id).join(','));
   $effect(() => {
@@ -202,14 +203,16 @@
     const lastNodeId = lastPick?.nodeId;
     untrack(() => {
       if (isNodePicked && hostNodes.some((node) => node.stable_node_id === nodeId)) return;
+      const thisNode = hostNodes.find((node) => node.self);
       const lastNode = hostNodes.find((node) => node.stable_node_id === lastNodeId);
-      nodeId = lastNode?.stable_node_id ?? defaultNodeId(hostNodes);
+      nodeId = (thisNode ?? lastNode)?.stable_node_id ?? defaultNodeId(hostNodes);
     });
   });
   $effect(() => {
     if (inVisit) return;
-    isAgentPicked = false;
+    agent = agents[0]?.name ?? agent;
     isNodePicked = false;
+    machinePickHintThisVisit = null;
   });
 
   // Which runtimes the create target offers, and which of them can host right now. Both are properties
@@ -342,11 +345,27 @@
     if (pickedTile?.place === 'workspace_vm' && workspaceVMError) return workspaceVMError;
     if (tiles.length > 0) return pickedTile?.blocked || null;
     const where = (selectedHost ?? soleRemoteNode)?.hostname ?? 'This machine';
-    return [`${where} has nothing to run sessions on yet.`, ...missingReasons(runtimes)].join(' ');
+    return [`${where} has nothing to run sessions on.`, ...missingReasons(runtimes)].join(' ');
   });
   // Another tile could host the session right now.
   const otherRuntimeUsable = $derived(
     tiles.some((tile) => tile.place !== pickedTile?.place && !tile.blocked && !tile.needsSetup),
+  );
+
+  let machinePickHintThisVisit = $state<string | null>(null);
+  const isThisMachineKnown = $derived(!selectedHost && runtimes !== null && !nodeRuntimesError);
+  $effect(() => {
+    if (!open || !isNodeListKnown || !isThisMachineKnown) return;
+    const hint = hostNodes.length > 1 ? machinePickHint(tiles) : '';
+    untrack(() => {
+      machinePickHintThisVisit ??= hint;
+    });
+  });
+  const mustPickMachine = $derived(
+    !!machinePickHintThisVisit && !isNodePicked && machinePickHint(tiles) !== '',
+  );
+  const isMachinePickUndecided = $derived(
+    !isNodeListKnown && !isNodePicked && isThisMachineKnown && machinePickHint(tiles) !== '',
   );
 
   let workspaceVM = $state<WorkspaceVM | null>(null);
@@ -494,6 +513,7 @@
       ownFolder = false;
       workDir = '';
       workspaceFolder = '';
+      for (const folder of folders) folder.host_path = '';
     });
     let cancelled = false;
     api
@@ -551,12 +571,6 @@
     const parts = ['deepcove', 'session', agent];
     const trimmedName = name.trim();
     if (trimmedName) parts.push('--name', shellQuote(trimmedName));
-    // The machine settings below belong to the workspace VM, not to a session on it.
-    if (onWorkspace) {
-      parts.push('--workspace');
-      if (workspaceFolderName) parts.push('--work-dir', shellQuote(workspaceFolderName));
-      return parts.join(' ');
-    }
     if (effectiveRuntime) parts.push('--runtime', effectiveRuntime);
     if (onSandboxless) {
       // No image, no setup script and no shared folders on this runtime, so the folder is all that is left.
@@ -577,7 +591,7 @@
         parts.push('--setup-script', shellQuote(setupScript));
       }
     }
-    for (const folder of folders) {
+    for (const folder of sharedFolders) {
       if (!folder.host_path || !folder.guest_path) continue;
       const seg = folder.read_only
         ? `${folder.host_path}:${folder.guest_path}:ro`
@@ -612,14 +626,21 @@
   // a more folder would become the work folder, so that is refused.
   const workFolder = $derived(folders[0]);
   const moreFoldersWithoutWorkFolder = $derived(
-    !workFolder?.host_path.trim() && folders.slice(1).some((folder) => folder.host_path.trim()),
+    sharesFolder &&
+      !workFolder?.host_path.trim() &&
+      folders.slice(1).some((folder) => folder.host_path.trim()),
+  );
+  const isWorkFolderUnpicked = $derived(
+    sharesFolder &&
+      (!workFolder?.host_path.trim() ||
+        withTrailingSeparator(workFolder.host_path.trim()) === withTrailingSeparator(homeDir)),
   );
   const workFolderGuestInvalid = $derived(
-    !!workFolder?.host_path.trim() && !looksLikeGuestPath(workFolder.guest_path),
+    sharesFolder && !!workFolder?.host_path.trim() && !looksLikeGuestPath(workFolder.guest_path),
   );
   // Each more folder needs its own place in the VM. Left empty, the row would be dropped without a word.
   const moreFolderGuestMissing = $derived(
-    folders
+    sharedFolders
       .slice(1)
       .some((folder) => folder.host_path.trim() && !looksLikeGuestPath(folder.guest_path)),
   );
@@ -638,6 +659,7 @@
   function resetForm() {
     name = '';
     folders = [newFolderRow('/workspace')];
+    sharesFolder = true;
     submitError = null;
     submitting = false;
     pulling = false;
@@ -742,6 +764,7 @@
         node_id: hostNodes.length > 1 ? nodeId || undefined : undefined,
         on_workspace_vm: true,
         work_dir: workspaceFolderName || undefined,
+        host_work_dir: workspaceFolder.trim() || undefined,
         login_mode: pickedLogin,
         shared_folders: [],
       };
@@ -776,7 +799,7 @@
       // Only send a target when there's a real choice; on a single node the backend creates here.
       node_id: hostNodes.length > 1 ? nodeId || undefined : undefined,
       // Drop incomplete rows; server would 400 anyway.
-      shared_folders: folders.filter((folder) => folder.host_path && folder.guest_path),
+      shared_folders: sharedFolders.filter((folder) => folder.host_path && folder.guest_path),
     };
     if (imageStrategy === 'official' && selectedAgent?.sandboxed.official_image) {
       payload.image = selectedAgent.sandboxed.official_image;
@@ -935,28 +958,97 @@
     </DialogHeader>
 
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-4 sm:px-6 sm:pb-6">
-      <WhereItRuns
-        nodes={hostNodes}
-        {nodeId}
-        onpicknode={(stableNodeId) => {
-          nodeId = stableNodeId;
-          isNodePicked = true;
-        }}
-        nodeName={targetNodeName}
-        host={selectedHost}
-        {tiles}
-        picked={pickedTile}
-        onpickplace={(place) => (pickedPlace = place)}
-        isChecking={waitingForNodeRuntimes || (runtimes === null && !nodeRuntimesError)}
-        {isFromLastSession}
-        {sizeSummary}
-        isForcedOpen={!!runtimeBlocked || !!pickedTile?.needsSetup || needsWorkspaceVM}
-        isCreating={submitting || pulling}
-        onsetupdone={refreshRuntimes}
-        bind:downloading={downloadingVM}
-        sizeControls={showsSizeControls ? sessionSizeControls : undefined}
-        workspaceSetup={needsWorkspaceVM ? firstWorkspaceVMSetup : undefined}
-      />
+      <fieldset class="space-y-2">
+        <legend class="mb-2 text-sm font-medium">Agent</legend>
+        {#if agentsError}
+          <div class="text-sm text-destructive">{agentsError}</div>
+        {:else}
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {#each agents as choice (choice.name)}
+              <label
+                class={cn(
+                  'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-accent/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                  choice.name === agent && 'border-primary bg-primary/10',
+                )}
+              >
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name="agent"
+                  value={choice.name}
+                  checked={choice.name === agent}
+                  onchange={() => (agent = choice.name)}
+                />
+                {#if agentLogoName(choice.name)}
+                  <BrandLogo name={agentLogoName(choice.name)!} class="size-5 shrink-0" />
+                {/if}
+                {choice.display_name || choice.name}
+              </label>
+            {/each}
+          </div>
+        {/if}
+        {#if installsTheAgent}
+          <p class="text-xs text-muted-foreground">
+            Not on the machine yet. Creating this session installs it first.
+          </p>
+        {/if}
+      </fieldset>
+
+      <div class={cn('grid grid-cols-1 gap-4', hostNodes.length > 1 && 'sm:grid-cols-2')}>
+        <div class="space-y-2">
+          <Label for="session-name">Name</Label>
+          <div class="flex gap-2">
+            <Input id="session-name" bind:value={name} placeholder="session name" />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              class="shrink-0"
+              aria-label="Generate a new name"
+              onclick={regenerateName}
+            >
+              <RefreshCw class="size-4" />
+            </Button>
+          </div>
+        </div>
+        {#if hostNodes.length > 1}
+          <div class="space-y-2">
+            <Label>Machine</Label>
+            <MachinePicker
+              nodes={hostNodes}
+              {nodeId}
+              onpick={(stableNodeId) => {
+                nodeId = stableNodeId;
+                isNodePicked = true;
+              }}
+              isPickPending={mustPickMachine}
+              disabled={downloadingVM || submitting || pulling}
+            />
+            {#if mustPickMachine}
+              <p class="text-xs text-muted-foreground">{machinePickHint(tiles)}</p>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      {#if !mustPickMachine && !isMachinePickUndecided}
+        <WhereItRuns
+          nodeName={targetNodeName}
+          host={selectedHost}
+          {tiles}
+          picked={pickedTile}
+          onpickplace={(place) => (pickedPlace = place)}
+          isChecking={waitingForNodeRuntimes || (runtimes === null && !nodeRuntimesError)}
+          {isFromLastSession}
+          {sizeSummary}
+          isForcedOpen={!!runtimeBlocked || !!pickedTile?.needsSetup || needsWorkspaceVM}
+          isCreating={submitting || pulling}
+          onsetupdone={refreshRuntimes}
+          bind:downloading={downloadingVM}
+          sizeControls={showsSizeControls ? sessionSizeControls : undefined}
+          workspaceSetup={needsWorkspaceVM ? firstWorkspaceVMSetup : undefined}
+        />
+      {/if}
 
       {#snippet sessionSizeControls()}
         <VMSizePicker
@@ -987,47 +1079,6 @@
       {/snippet}
 
       {#if runtimeKnown}
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-2">
-            <Label for="agent">Agent</Label>
-            {#if agentsError}
-              <div class="text-sm text-destructive">{agentsError}</div>
-            {:else}
-              <select
-                id="agent"
-                bind:value={agent}
-                onchange={() => (isAgentPicked = true)}
-                class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                {#each agents as a (a.name)}
-                  <option value={a.name}>{a.display_name || a.name}</option>
-                {/each}
-              </select>
-            {/if}
-            {#if installsTheAgent}
-              <p class="text-xs text-muted-foreground">
-                Not on that machine yet. Creating this session installs it first.
-              </p>
-            {/if}
-          </div>
-          <div class="space-y-2">
-            <Label for="session-name">Name</Label>
-            <div class="flex gap-2">
-              <Input id="session-name" bind:value={name} placeholder="session name" />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                class="shrink-0"
-                aria-label="Generate a new name"
-                onclick={regenerateName}
-              >
-                <RefreshCw class="size-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-
         {#if onWorkspace}
           <div class="space-y-2">
             <Label for="work-dir">Work folder</Label>
@@ -1092,51 +1143,65 @@
           </div>
         {:else if workFolder}
           <div class="space-y-2">
-            <Label for="work-folder-host">Work folder</Label>
-            <HostPathField
-              id="work-folder-host"
-              bind:value={workFolder.host_path}
-              host={selectedHost}
-            />
-            {#if isEditingGuestFolder}
-              <div class="flex items-center gap-2.5">
-                <Label
-                  class="shrink-0 text-xs font-normal text-muted-foreground"
-                  for="work-folder-guest"
-                >
-                  In the VM
-                </Label>
-                <Input
-                  id="work-folder-guest"
-                  bind:value={workFolder.guest_path}
-                  placeholder="/workspace"
-                />
-              </div>
-            {/if}
-            {#if workFolderGuestInvalid}
-              <p class="text-xs text-destructive">
-                The folder in the VM needs a full path, starting with /.
-              </p>
-            {:else if !workFolder.host_path.trim()}
+            <div class="flex items-center justify-between gap-3">
+              <Label for="share-folder">Share a folder with this session</Label>
+              <Switch id="share-folder" bind:checked={sharesFolder} />
+            </div>
+            {#if !sharesFolder}
               <p class="text-xs text-muted-foreground">
-                No folder. The agent starts in an empty folder in the VM.
+                The agent starts in an empty folder in the VM. Nothing on this machine is shared.
               </p>
-            {:else if isEditingGuestFolder}
-              <p class="text-xs text-muted-foreground">The agent edits your real files.</p>
             {:else}
-              <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                In the VM:
-                <span class="font-mono text-foreground">{workFolder.guest_path}</span>
-                <button
-                  type="button"
-                  onclick={() => (isEditingGuestFolder = true)}
-                  class="px-0.5 py-1 text-primary underline-offset-4 hover:underline"
-                >
-                  Edit
-                </button>
-                <span aria-hidden="true">·</span>
-                The agent edits your real files.
-              </p>
+              <Label for="work-folder-host" class="sr-only">Folder to share</Label>
+              <HostPathField
+                id="work-folder-host"
+                bind:value={workFolder.host_path}
+                host={selectedHost}
+              />
+              {#if isEditingGuestFolder}
+                <div class="flex items-center gap-2.5">
+                  <Label
+                    class="shrink-0 text-xs font-normal text-muted-foreground"
+                    for="work-folder-guest"
+                  >
+                    In the VM
+                  </Label>
+                  <Input
+                    id="work-folder-guest"
+                    bind:value={workFolder.guest_path}
+                    placeholder="/workspace"
+                  />
+                </div>
+              {/if}
+              {#if workFolderGuestInvalid}
+                <p class="text-xs text-destructive">
+                  The folder in the VM needs a full path, starting with /.
+                </p>
+              {:else if isWorkFolderUnpicked}
+                <p class="text-xs text-amber-600 dark:text-amber-400">
+                  {#if workFolder.host_path.trim()}
+                    Your home folder can't be shared as a whole. Pick a folder inside it.
+                  {:else}
+                    Pick a folder to share.
+                  {/if}
+                </p>
+              {:else if isEditingGuestFolder}
+                <p class="text-xs text-muted-foreground">The agent edits your real files.</p>
+              {:else}
+                <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                  In the VM:
+                  <span class="font-mono text-foreground">{workFolder.guest_path}</span>
+                  <button
+                    type="button"
+                    onclick={() => (isEditingGuestFolder = true)}
+                    class="px-0.5 py-1 text-primary underline-offset-4 hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  The agent edits your real files.
+                </p>
+              {/if}
             {/if}
           </div>
         {/if}
@@ -1160,7 +1225,7 @@
           </p>
         {/if}
 
-        {#if runtimeKnown}
+        {#if runtimeKnown && !onWorkspace}
           <details class="group rounded-md border border-border">
             <summary
               class="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-secondary/50"
@@ -1170,7 +1235,11 @@
               />
               <span class="font-medium">More options</span>
               <span class="text-xs text-muted-foreground">
-                {showsSizeControls ? 'Image, more folders, CLI command' : 'CLI command'}
+                {showsSizeControls
+                  ? sharesFolder
+                    ? 'Image, more folders, CLI command'
+                    : 'Image, CLI command'
+                  : 'CLI command'}
               </span>
             </summary>
             <div class="space-y-5 border-t border-border p-3">
@@ -1289,7 +1358,7 @@
                 </div>
               {/if}
 
-              {#if showsSizeControls}
+              {#if showsSizeControls && sharesFolder}
                 <div class="space-y-2">
                   <Label>More folders</Label>
                   <p class="text-xs text-muted-foreground">
@@ -1402,7 +1471,7 @@
         </div>
       {/if}
 
-      {#if (preflightLoaded || nodeRuntimesError) && runtimeBlocked}
+      {#if (preflightLoaded || nodeRuntimesError) && runtimeBlocked && !mustPickMachine}
         <div
           class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-foreground"
         >
@@ -1482,7 +1551,10 @@
             (onWorkspace &&
               (workspaceFolderName === null || !looksLikePath(workspaceSharedRoot))) ||
             (showsSizeControls &&
-              (moreFoldersWithoutWorkFolder || workFolderGuestInvalid || moreFolderGuestMissing)) ||
+              (isWorkFolderUnpicked ||
+                moreFoldersWithoutWorkFolder ||
+                workFolderGuestInvalid ||
+                moreFolderGuestMissing)) ||
             (showsImageControls &&
               imageStrategy === 'official' &&
               !selectedAgent?.sandboxed.official_image) ||

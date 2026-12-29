@@ -37,14 +37,14 @@
       {const linked = $derived(withAddKeyLink(line))}
       <label
         class={[
-          'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60',
+          'flex min-w-0 cursor-pointer items-start rounded-md border border-border px-3 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
           takesWholeRow(index, choices.length) && 'sm:col-span-2',
         ]}
       >
         <input
           type="radio"
           name="login-mode"
-          class="mt-1"
+          class="sr-only"
           value={choice.mode}
           checked={value === choice.mode}
           disabled={disabled || !!choice.unavailable}

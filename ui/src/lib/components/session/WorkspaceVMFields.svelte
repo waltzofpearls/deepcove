@@ -54,7 +54,6 @@
 
   let isEditingGuestRoot = $state(false);
   const hostRootTyped = $derived(hostRoot.trim().length > 0);
-  const guestRootTyped = $derived((guestRoot ?? '').trim().length > 0);
 </script>
 
 <div class="space-y-2">
@@ -91,7 +90,7 @@
   {/if}
   {#if hostRootTyped && !looksLikePath(hostRoot)}
     <p class="text-xs text-destructive">Enter a full path.</p>
-  {:else if guestRootTyped && !looksLikeGuestPath(guestRoot ?? '')}
+  {:else if guestRoot !== undefined && !looksLikeGuestPath(guestRoot)}
     <p class="text-xs text-destructive">The folder in the VM needs a full path, starting with /.</p>
   {:else}
     <p class="text-xs text-muted-foreground">

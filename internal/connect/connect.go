@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -509,7 +510,7 @@ func (m *Manager) Nodes() []tailnet.NodeInfo {
 		}
 	}
 	host, _ := os.Hostname()
-	return []tailnet.NodeInfo{{Hostname: host, Self: true, Online: true}}
+	return []tailnet.NodeInfo{{Hostname: host, OS: runtime.GOOS, Self: true, Online: true}}
 }
 
 func (m *Manager) handleNodes(w http.ResponseWriter, r *http.Request) {

@@ -17,6 +17,7 @@ import {
   runtimeMissingShort,
   runtimeTiles,
   findLastPick,
+  machinePickHint,
   runtimePlaceOf,
   type RuntimeTile,
 } from './runtime';
@@ -524,13 +525,12 @@ describe('findLastPick', () => {
         }),
         session({ created_at: '2026-11-01T00:00:00Z' }),
       ],
-      want: { agent: 'claude', nodeId: 'droplet', place: 'no_sandbox', resources: {} },
+      want: { nodeId: 'droplet', place: 'no_sandbox', resources: {} },
     },
     {
       name: 'a list with no node on it means this node',
       sessions: [session({ resources: { cpu: 2, memory_mb: 4096 } })],
       want: {
-        agent: 'claude',
         nodeId: '',
         place: 'session_vm',
         resources: { cpu: 2, memory_mb: 4096 },
@@ -542,4 +542,44 @@ describe('findLastPick', () => {
       expect(findLastPick(tc.sessions)).toEqual(tc.want);
     });
   }
+});
+
+describe('machinePickHint', () => {
+  const tile = (needsSetup: boolean, blocked: string): RuntimeTile => ({
+    place: 'session_vm',
+    runtime: 'cloudhv',
+    isDefault: false,
+    needsSetup,
+    blocked,
+  });
+  it.each([
+    { name: 'a tile ready to use', tiles: [tile(false, '')], want: '' },
+    {
+      name: 'one ready, one blocked',
+      tiles: [tile(false, 'no KVM'), tile(false, '')],
+      want: '',
+    },
+    {
+      name: 'the VM download is all it needs',
+      tiles: [tile(true, '')],
+      want: "This machine isn't set up for sessions yet. Pick it to set it up here, or try another machine.",
+    },
+    {
+      name: 'blocked by something deepcove cannot fix',
+      tiles: [tile(false, 'no KVM')],
+      want: "This machine can't run sessions yet. Pick it to see what it needs, or try another machine.",
+    },
+    {
+      name: 'needs a download and is blocked too',
+      tiles: [tile(true, 'not enough memory')],
+      want: "This machine can't run sessions yet. Pick it to see what it needs, or try another machine.",
+    },
+    {
+      name: 'nothing at all',
+      tiles: [],
+      want: "This machine can't run sessions. Try another machine.",
+    },
+  ])('$name', ({ tiles, want }) => {
+    expect(machinePickHint(tiles)).toBe(want);
+  });
 });

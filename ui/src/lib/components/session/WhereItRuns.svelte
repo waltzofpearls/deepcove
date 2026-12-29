@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { cn } from '#lib/utils.ts';
-  import { Label } from '#lib/components/ui/label/index.ts';
   import RuntimeSetupButton from '#lib/components/RuntimeSetupButton.svelte';
-  import type { NodeInfo, SessionHost } from '#lib/api/types.ts';
+  import type { SessionHost } from '#lib/api/types.ts';
   import { runtimePlaceLabel, type RuntimePlace, type RuntimeTile } from '#lib/util/runtime.ts';
   import Shield from '@lucide/svelte/icons/shield';
   import Layers from '@lucide/svelte/icons/layers';
@@ -13,9 +12,6 @@
   // needs something from you, since the row would hide it. downloading is bindable so the dialog can
   // hold its buttons while the VM download runs.
   let {
-    nodes,
-    nodeId,
-    onpicknode,
     nodeName,
     host,
     tiles,
@@ -31,9 +27,6 @@
     sizeControls,
     workspaceSetup,
   }: {
-    nodes: NodeInfo[];
-    nodeId: string;
-    onpicknode: (stableNodeId: string) => void;
     nodeName: string;
     host?: SessionHost;
     tiles: RuntimeTile[];
@@ -117,27 +110,6 @@
         </button>
       {/if}
     </div>
-
-    {#if nodes.length > 1}
-      <div class="flex items-center gap-3">
-        <Label for="{groupName}-node" class="w-16 shrink-0 font-normal text-muted-foreground">
-          Node
-        </Label>
-        <select
-          id="{groupName}-node"
-          value={nodeId}
-          onchange={(event) => onpicknode(event.currentTarget.value)}
-          disabled={downloading || isCreating}
-          class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          {#each nodes as node (node.stable_node_id)}
-            <option value={node.stable_node_id}>
-              {node.hostname}{node.self ? ' (this node)' : ''}
-            </option>
-          {/each}
-        </select>
-      </div>
-    {/if}
 
     {#if isChecking}
       <p class="text-xs text-muted-foreground">Checking what {nodeName} can run…</p>

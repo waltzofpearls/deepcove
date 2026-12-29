@@ -220,6 +220,12 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Session, erro
 	if _, err := validateSharedFolderRequests(req.SharedFolders); err != nil {
 		return nil, err
 	}
+	if req.OnWorkspaceVM && len(req.SharedFolders) > 0 {
+		return nil, fmt.Errorf("%w: the workspace VM brings its own folder, so a session on it takes no shared folders", ErrInvalidInput)
+	}
+	if !req.OnWorkspaceVM && req.HostWorkDir != "" {
+		return nil, fmt.Errorf("%w: host_work_dir is for a session on the workspace VM", ErrInvalidInput)
+	}
 	if err := req.Resources.Validate(); err != nil {
 		return nil, err
 	}
@@ -274,6 +280,9 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Session, erro
 			return nil, err
 		}
 		sess.Runtime = vm.Runtime
+		if _, err := workspaceGuestFolder(vm, req, sess.Name); err != nil {
+			return nil, err
+		}
 	}
 	// Resolved once and saved, so a setup that changes the default halfway through cannot leave the row
 	// empty while the sandbox lands on the new default.
@@ -870,8 +879,9 @@ cat > /etc/deepcove-motd <<'DEEPCOVE_MOTD_END'
 
 Welcome to deepcove session "%s".
 
-  /workspace  ← your working folder (your shared code, or empty scratch)
-  /root       ← your home dir (persists across restarts)
+This shell starts in your working folder.
+
+  /root  ← your home dir (persists across restarts)
 
 The agent runs in the Agent tab once setup finishes.
 
@@ -1026,7 +1036,7 @@ func ensureFolder(path string, roots sandbox.ShareRoots) error {
 	if !errors.Is(err, errFolderGone) {
 		return err
 	}
-	if err := os.MkdirAll(path, 0o755); err != nil {
+	if err := sandbox.MakeFolder(path, roots); err != nil {
 		return fmt.Errorf("cannot create %s: %s", path, err)
 	}
 	return nil

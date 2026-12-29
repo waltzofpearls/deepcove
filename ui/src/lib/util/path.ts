@@ -64,6 +64,7 @@ function oneLetterUpperCase(letter: string): string {
 
 // pathInsideFolder is where path sits inside folder: '' for the folder itself, the rest of the path for
 // something inside it, and null for anything outside or not a full path.
+// TODO(waltzofpearls, 2026-12-30): remove once no node is older than this release, which reads host_work_dir.
 export function pathInsideFolder(folder: string, path: string): string | null {
   if (!looksLikePath(folder) || !looksLikePath(path)) return null;
   const root = cleanPath(folder);
