@@ -120,7 +120,6 @@ export function runtimePlaceOf(
 // LastPick is how your newest session runs, which a new session starts from. nodeId is empty when the
 // list does not say which node, which means this one.
 export interface LastPick {
-  agent: string;
   nodeId: string;
   place: RuntimePlace;
   resources: SessionResources;
@@ -134,7 +133,6 @@ export function findLastPick(sessions: Session[]): LastPick | null {
   }
   if (!newest) return null;
   return {
-    agent: newest.agent,
     nodeId: newest.host?.stable_node_id ?? '',
     place: runtimePlaceOf(newest),
     resources: newest.resources ?? {},
@@ -190,6 +188,17 @@ export function runtimeTiles(info: RuntimesInfo): RuntimeTile[] {
     });
   }
   return tiles;
+}
+
+export function machinePickHint(tiles: RuntimeTile[]): string {
+  if (tiles.some((tile) => !tile.blocked && !tile.needsSetup)) return '';
+  if (tiles.some((tile) => tile.needsSetup && !tile.blocked)) {
+    return "This machine isn't set up for sessions yet. Pick it to set it up here, or try another machine.";
+  }
+  if (tiles.length > 0) {
+    return "This machine can't run sessions yet. Pick it to see what it needs, or try another machine.";
+  }
+  return "This machine can't run sessions. Try another machine.";
 }
 
 // runtimeLabel names the runtime the way it is talked about. "Virtual machine" describes the isolation

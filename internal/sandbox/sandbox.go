@@ -12,10 +12,12 @@
 package sandbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -411,7 +413,7 @@ func validateSharedFolder(m SharedFolder, roots ShareRoots) error {
 	if cleaned != m.HostPath {
 		return fmt.Errorf("host path %q is not in cleaned form (want %q)", m.HostPath, cleaned)
 	}
-	source := ResolveSymlinks(cleaned)
+	source, cannotFollow := resolveSymlinks(cleaned)
 	for _, refused := range roots.Refused {
 		folder := ResolveSymlinks(filepath.Clean(refused))
 		if isSameFolderOrInside(source, folder) || isSameFolderOrInside(folder, source) {
@@ -420,9 +422,17 @@ func validateSharedFolder(m SharedFolder, roots ShareRoots) error {
 		}
 	}
 	for _, root := range roots.Allowed {
-		if isSameFolderOrInside(source, ResolveSymlinks(filepath.Clean(root))) {
-			return nil
+		resolvedRoot := ResolveSymlinks(filepath.Clean(root))
+		if !isSameFolderOrInside(source, resolvedRoot) {
+			continue
 		}
+		if cannotFollow == nil {
+			cannotFollow = checkNoLinkOnTheWay(source, resolvedRoot)
+		}
+		if cannotFollow != nil {
+			return fmt.Errorf("%s can't be shared: %w", m.HostPath, cannotFollow)
+		}
+		return nil
 	}
 	allowed := strings.Join(roots.Allowed, ", ")
 	// Inside as typed, outside once its links are followed: say it was a link, or the refusal reads wrong.
@@ -461,6 +471,68 @@ func isSameFolderOrInside(path, folder string) bool {
 	}
 }
 
+// PathInside returns the name of path inside folder, following links.
+func PathInside(path, folder string) (string, bool) {
+	folder = ResolveSymlinks(filepath.Clean(folder))
+	rest := ""
+	current, cannotFollow := resolveSymlinks(filepath.Clean(path))
+	if cannotFollow != nil {
+		return "", false
+	}
+	for ; ; current = filepath.Dir(current) {
+		if isSameFolderOrInside(current, folder) && isSameFolderOrInside(folder, current) {
+			return rest, true
+		}
+		if current == filepath.Dir(current) {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(current), rest)
+	}
+}
+
+func checkNoLinkOnTheWay(path, root string) error {
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		return nil
+	}
+	for current := path; ; current = filepath.Dir(current) {
+		if info, err := os.Lstat(current); err == nil {
+			if os.SameFile(info, rootInfo) {
+				return nil
+			}
+			if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 && !isItsOwnTarget(current, info) {
+				return fmt.Errorf("%s is a link", current)
+			}
+		}
+		if current == filepath.Dir(current) {
+			return nil
+		}
+	}
+}
+
+func isItsOwnTarget(path string, info fs.FileInfo) bool {
+	target, err := os.Stat(path)
+	return err == nil && os.SameFile(info, target)
+}
+
+// MakeFolder creates path inside one of the allowed folders.
+func MakeFolder(path string, roots ShareRoots) error {
+	for _, allowed := range roots.Allowed {
+		name, isInside := PathInside(path, allowed)
+		if !isInside {
+			continue
+		}
+		root, err := os.OpenRoot(ResolveSymlinks(filepath.Clean(allowed)))
+		if err != nil {
+			return err
+		}
+		err = root.MkdirAll(cmp.Or(name, "."), 0o755)
+		_ = root.Close()
+		return err
+	}
+	return fmt.Errorf("%s is not inside a folder that may be shared", path)
+}
+
 func caseIgnoredByThisDisk() func(string) string {
 	switch runtime.GOOS {
 	case "darwin":
@@ -475,13 +547,22 @@ func caseIgnoredByThisDisk() func(string) string {
 // somewhere else. The part that does not exist yet is kept as written, since a folder can be created
 // after it is checked.
 func ResolveSymlinks(path string) string {
+	real, _ := resolveSymlinks(path)
+	return real
+}
+
+func resolveSymlinks(path string) (real string, cannotFollow error) {
 	rest := ""
 	for current := path; ; current = filepath.Dir(current) {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(real, rest)
+		real, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			return filepath.Join(real, rest), cannotFollow
+		}
+		if _, lstatErr := os.Lstat(current); cannotFollow == nil && !errors.Is(lstatErr, fs.ErrNotExist) {
+			cannotFollow = err
 		}
 		if current == filepath.Dir(current) {
-			return path
+			return path, cannotFollow
 		}
 		rest = filepath.Join(filepath.Base(current), rest)
 	}

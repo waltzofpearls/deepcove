@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -330,14 +331,28 @@ func (d *Driver) Restore(context.Context, sandbox.ID, sandbox.SnapshotID) error 
 // RemoveStorage deletes the folder this driver made for a session. A session working in a folder you
 // picked has nothing here, and that path never reaches this code: the only path it can build is its own.
 func (d *Driver) RemoveStorage(_ context.Context, sessionID string) error {
-	dir, err := d.workspaceToRemove(sessionID)
-	if err != nil {
-		return err
+	if !isPlainFolderName(sessionID) {
+		return fmt.Errorf("sandboxless: %q is not a session id", sessionID)
 	}
-	if dir == "" {
+	workspaces, err := os.OpenRoot(d.WorkspaceRoot())
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	if err != nil {
+		return fmt.Errorf("sandboxless: open the workspaces folder: %w", err)
+	}
+	defer func() {
+		_ = workspaces.Close()
+	}()
+	switch info, err := workspaces.Lstat(sessionID); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("sandboxless: %w", err)
+	case !info.IsDir():
+		return fmt.Errorf("sandboxless: %s is not this session's folder inside %s", sessionID, d.WorkspaceRoot())
+	}
+	if err := workspaces.RemoveAll(sessionID); err != nil {
 		return fmt.Errorf("sandboxless: remove the session folder: %w", err)
 	}
 	return nil

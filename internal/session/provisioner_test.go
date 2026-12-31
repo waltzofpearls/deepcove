@@ -478,18 +478,23 @@ func TestService_Create_KeepsAWorkspaceFolderName(t *testing.T) {
 	}
 }
 
-func TestService_Create_RefusesAWorkDirOnAGuestRuntime(t *testing.T) {
-	svc := newBareService(t)
-	svc.RegisterRuntime(RuntimeCloudHV, newFakeSandbox())
-	svc.SetShareRoots(sandbox.ShareRoots{Allowed: []string{t.TempDir()}})
-
-	_, err := svc.Create(context.Background(), CreateRequest{
-		Agent:   "claude",
-		Name:    "sandboxed-with-work-dir",
-		Runtime: RuntimeCloudHV,
-		WorkDir: "/tmp/somewhere-on-the-machine",
-	})
-	if !errors.Is(err, ErrInvalidInput) {
-		t.Errorf("a work folder in its own VM got %v, want it refused: the agent works inside the guest", err)
+func TestService_Create_RefusesAFolderTheSessionKindDoesNotTake(t *testing.T) {
+	cases := []struct {
+		name    string
+		request CreateRequest
+	}{
+		{name: "a work folder in its own VM", request: CreateRequest{Runtime: RuntimeCloudHV, WorkDir: "/tmp/somewhere-on-the-machine"}},
+		{name: "a folder on the node in its own VM", request: CreateRequest{Runtime: RuntimeCloudHV, HostWorkDir: "/tmp/somewhere-on-the-machine"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newBareService(t)
+			svc.RegisterRuntime(RuntimeCloudHV, newFakeSandbox())
+			svc.SetShareRoots(sandbox.ShareRoots{Allowed: []string{t.TempDir()}})
+			tc.request.Agent, tc.request.Name = "claude", "sandboxed-with-a-folder"
+			if _, err := svc.Create(context.Background(), tc.request); !errors.Is(err, ErrInvalidInput) {
+				t.Errorf("got %v, want ErrInvalidInput", err)
+			}
+		})
 	}
 }

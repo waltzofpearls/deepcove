@@ -212,11 +212,24 @@ func (s *Service) SaveWorkspaceVM(ctx context.Context, req WorkspaceVMRequest) (
 	if s.workspaceVM == nil {
 		return nil, ErrNoWorkspaceVM
 	}
-	if err := s.ensureHostRoot(req.HostRoot); err != nil {
+	s.workspaceMu.Lock()
+	defer s.workspaceMu.Unlock()
+	existing, err := s.workspaceVM.Load(ctx)
+	if err != nil && !errors.Is(err, ErrNoWorkspaceVM) {
 		return nil, err
+	}
+	if req.GuestRoot == "" && existing != nil {
+		req.GuestRoot = existing.GuestRoot
 	}
 	guestRoot, err := validateGuestRoot(req.GuestRoot)
 	if err != nil {
+		return nil, err
+	}
+	if existing != nil && guestRoot != existing.GuestRoot {
+		return nil, fmt.Errorf("%w: the folder in the VM is %s and cannot change. Delete the workspace VM to pick another",
+			ErrInvalidInput, existing.GuestRoot)
+	}
+	if err := s.ensureHostRoot(req.HostRoot); err != nil {
 		return nil, err
 	}
 	if err := req.Resources.Validate(); err != nil {
@@ -228,7 +241,6 @@ func (s *Service) SaveWorkspaceVM(ctx context.Context, req WorkspaceVMRequest) (
 	}
 	// The size the machine has already is not checked again, so a size an older version took still
 	// saves with a new folder or script.
-	existing, _ := s.workspaceVM.Load(ctx)
 	if existing == nil || req.Resources != existing.Resources {
 		if err := validateVMSize(req.Resources, sizes, hostVMLimits()); err != nil {
 			return nil, err
@@ -386,14 +398,11 @@ func (s *Service) DeleteWorkspaceVM(ctx context.Context, withSessions bool) erro
 // joinWorkspaceVM points a new session at the shared machine: its runtime, image and sandbox, plus a
 // folder of the session's own to work in.
 func (s *Service) joinWorkspaceVM(ctx context.Context, sess *Session, req CreateRequest) error {
-	if len(req.SharedFolders) > 0 {
-		return fmt.Errorf("%w: the workspace VM brings its own folder, so a session on it takes no shared folders", ErrInvalidInput)
-	}
 	vm, err := s.EnsureWorkspaceVM(ctx)
 	if err != nil {
 		return err
 	}
-	workDir, err := workspaceWorkDir(vm.GuestRoot, req.WorkDir, sess.Name)
+	workDir, err := workspaceGuestFolder(vm, req, sess.Name)
 	if err != nil {
 		return err
 	}
@@ -468,6 +477,28 @@ func (s *Service) ensureHostRoot(root string) error {
 		return fmt.Errorf("%w: %s", ErrInvalidInput, err)
 	}
 	return nil
+}
+
+func workspaceGuestFolder(vm *WorkspaceVM, req CreateRequest, sessionName string) (string, error) {
+	if req.HostWorkDir == "" {
+		return workspaceWorkDir(vm.GuestRoot, req.WorkDir, sessionName)
+	}
+	name, err := nameInsideHostRoot(vm.HostRoot, req.HostWorkDir)
+	if err != nil {
+		return "", err
+	}
+	return path.Join(vm.GuestRoot, name), nil
+}
+
+func nameInsideHostRoot(hostRoot, hostWorkDir string) (string, error) {
+	name, isInside := "", false
+	if filepath.IsAbs(hostWorkDir) {
+		name, isInside = sandbox.PathInside(hostWorkDir, hostRoot)
+	}
+	if !isInside {
+		return "", fmt.Errorf("%w: %s is not a folder inside %s", ErrInvalidInput, hostWorkDir, hostRoot)
+	}
+	return cmp.Or(filepath.ToSlash(name), "."), nil
 }
 
 // workspaceWorkDir resolves a session's folder to an absolute path under the machine's root. A bare name

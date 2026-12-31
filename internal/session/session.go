@@ -70,8 +70,7 @@ type Session struct {
 	// LoginMode is how this session's agent logs in. On the workspace VM, shared and in_session both
 	// mean the machine's login, which follows the node's default.
 	LoginMode LoginMode `json:"login_mode"`
-	// WorkDir is where the agent and the shell start, a folder under the workspace root. Empty falls
-	// back to the first shared folder, then /workspace.
+	// WorkDir is the folder you picked, as the agent sees it. Empty means deepcove chose it.
 	WorkDir string `json:"work_dir,omitempty"`
 	// AgentWorkDir is the folder the agent works in, answered by the runtime and filled on the way out,
 	// never stored. A runtime that makes the folder itself is the only one that can name it.
@@ -113,9 +112,10 @@ type CreateRequest struct {
 	OnWorkspaceVM bool `json:"on_workspace_vm,omitempty"`
 	// LoginMode is how this session's agent logs in. Omitted means the node's default.
 	LoginMode LoginMode `json:"login_mode,omitempty"`
-	// WorkDir is the folder this session works in, created if missing. A bare name is taken as a folder
-	// under the workspace root; empty means one named after the session. Workspace sessions only.
+	// WorkDir is the folder this session works in: a name on the workspace VM, a path with no sandbox.
 	WorkDir string `json:"work_dir,omitempty"`
+	// HostWorkDir is that folder as a path on the node. It wins over WorkDir.
+	HostWorkDir string `json:"host_work_dir,omitempty"`
 }
 
 // SharedFolderRequest is a host folder shared into the sandbox at a guest path. Shared folders are

@@ -102,6 +102,7 @@ export interface CreateSessionRequest {
   // The session's folder under the workspace root, created if missing. Empty means one named after the
   // session. Workspace sessions only.
   work_dir?: string;
+  host_work_dir?: string;
 }
 
 // LLMProxy is where this node's sessions send LLM requests. An empty url means straight to the

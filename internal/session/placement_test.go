@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -96,15 +98,76 @@ func TestCreateOnWorkspaceVM(t *testing.T) {
 		}
 	})
 
-	t.Run("shared folders are refused", func(t *testing.T) {
+	t.Run("shared folders are refused, and none is made", func(t *testing.T) {
 		svc, _ := workspaceService(t)
+		home := t.TempDir()
+		svc.SetShareRoots(sandbox.ShareRoots{Allowed: []string{home}})
+		notMade := filepath.Join(home, "new")
 		_, err := svc.Create(ctx, CreateRequest{
 			Agent:         "claude",
 			OnWorkspaceVM: true,
-			SharedFolders: []SharedFolderRequest{{HostPath: t.TempDir(), GuestPath: "/workspace/x"}},
+			SharedFolders: []SharedFolderRequest{{HostPath: notMade, GuestPath: "/workspace/x"}},
 		})
 		if !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("got %v, want ErrInvalidInput", err)
+		}
+		if _, err := os.Stat(notMade); err == nil {
+			t.Error("the shared folder was made for a refused session")
+		}
+	})
+
+	t.Run("the folder on the node decides, not the name sent with it", func(t *testing.T) {
+		svc, _ := workspaceService(t)
+		vm, err := svc.WorkspaceVM(ctx)
+		if err != nil {
+			t.Fatalf("WorkspaceVM: %v", err)
+		}
+		sess, err := svc.Create(ctx, CreateRequest{
+			Agent:         "claude",
+			OnWorkspaceVM: true,
+			WorkDir:       "wrong",
+			HostWorkDir:   filepath.Join(vm.HostRoot, "work", "app"),
+		})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		if want := workspaceDir + "/work/app"; sess.WorkDir != want {
+			t.Errorf("work dir: got %q, want %q", sess.WorkDir, want)
+		}
+	})
+
+	t.Run("a space at the start of the folder's name is kept", func(t *testing.T) {
+		svc, _ := workspaceService(t)
+		vm, err := svc.WorkspaceVM(ctx)
+		if err != nil {
+			t.Fatalf("WorkspaceVM: %v", err)
+		}
+		sess, err := svc.Create(ctx, CreateRequest{
+			Agent:         "claude",
+			OnWorkspaceVM: true,
+			HostWorkDir:   filepath.Join(vm.HostRoot, " app"),
+		})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		if want := workspaceDir + "/ app"; sess.WorkDir != want {
+			t.Errorf("work dir: got %q, want %q", sess.WorkDir, want)
+		}
+	})
+
+	t.Run("a folder outside the shared folder is refused before the machine is built", func(t *testing.T) {
+		svc, lister := workspaceService(t)
+		_, err := svc.Create(ctx, CreateRequest{
+			Agent:         "claude",
+			OnWorkspaceVM: true,
+			WorkDir:       "app",
+			HostWorkDir:   t.TempDir(),
+		})
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("got %v, want ErrInvalidInput", err)
+		}
+		if got := len(lister.created); got != 0 {
+			t.Errorf("built %d machines for a refused folder, want 0", got)
 		}
 	})
 
@@ -255,6 +318,34 @@ func TestSaveWorkspaceVM(t *testing.T) {
 		}
 		if saved.HostRoot != root || saved.Resources.CPU != 2 {
 			t.Errorf("got %+v, want the new root and size recorded", saved)
+		}
+	})
+
+	t.Run("a save that names no folder in the VM keeps the one it has", func(t *testing.T) {
+		svc, _ := newListerService(t)
+		svc.RegisterRuntime(RuntimeAppleVF, &listerSandbox{fakeSandbox: newFakeSandbox()})
+		root := t.TempDir()
+		if _, err := svc.SaveWorkspaceVM(ctx, WorkspaceVMRequest{HostRoot: root, GuestRoot: "/code"}); err != nil {
+			t.Fatalf("SaveWorkspaceVM: %v", err)
+		}
+		saved, err := svc.SaveWorkspaceVM(ctx, WorkspaceVMRequest{HostRoot: root, Resources: Resources{CPU: 2, MemoryMB: 1 << 10}})
+		if err != nil || saved.GuestRoot != "/code" {
+			t.Errorf("got %+v, %v; want /code kept", saved, err)
+		}
+	})
+
+	t.Run("another folder in the VM is refused once the machine is saved", func(t *testing.T) {
+		svc, _ := workspaceService(t)
+		before, err := svc.WorkspaceVM(ctx)
+		if err != nil {
+			t.Fatalf("WorkspaceVM: %v", err)
+		}
+		_, err = svc.SaveWorkspaceVM(ctx, WorkspaceVMRequest{HostRoot: before.HostRoot, GuestRoot: "/code"})
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("got %v, want ErrInvalidInput", err)
+		}
+		if after, _ := svc.WorkspaceVM(ctx); after == nil || after.GuestRoot != before.GuestRoot {
+			t.Errorf("got %+v, want the folder in the VM untouched", after)
 		}
 	})
 }

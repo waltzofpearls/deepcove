@@ -73,42 +73,6 @@ func isPlainFolderName(name string) bool {
 	return name != "" && name == filepath.Base(name) && name != "." && name != ".."
 }
 
-// workspaceToRemove returns the one folder RemoveStorage may delete, or an empty path when there is
-// nothing to delete. Every check has to pass, and anything unexpected returns an error instead of a
-// path, because the alternative is deleting somebody's code.
-func (d *Driver) workspaceToRemove(sessionID string) (string, error) {
-	dir, err := d.workspacePath(sessionID)
-	if err != nil {
-		return "", err
-	}
-	// Symlinks are resolved on both sides before they are compared. A folder that points somewhere else
-	// is exactly the case this has to refuse.
-	root, err := filepath.EvalSymlinks(d.WorkspaceRoot())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", fmt.Errorf("sandboxless: resolve the workspaces folder: %w", err)
-	}
-	real, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", fmt.Errorf("sandboxless: resolve the session folder: %w", err)
-	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil {
-		return "", fmt.Errorf("sandboxless: %w", err)
-	}
-	// One level down, directly inside, and nowhere else. Not the workspaces folder itself, not a parent,
-	// not a nested path, not somewhere a link led to.
-	if rel != filepath.Base(dir) {
-		return "", fmt.Errorf("sandboxless: %s is not this session's folder inside %s", real, root)
-	}
-	return real, nil
-}
-
 // provisionAgent finds the agent or installs it, then writes the script that starts it.
 func (d *Driver) provisionAgent(ctx context.Context, instanceID sandbox.ID, inst *instance) {
 	agent := inst.spec.Agent
