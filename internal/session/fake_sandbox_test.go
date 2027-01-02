@@ -34,6 +34,7 @@ type fakeSandbox struct {
 	// method. Nil means "succeed".
 	createErr       error
 	startErr        error
+	afterStart      func()
 	stopErr         error
 	stopHadDeadline bool
 	destroyErr      error
@@ -126,6 +127,9 @@ func (f *fakeSandbox) Start(ctx context.Context, h sandbox.ID) error {
 		return sandbox.ErrNotFound
 	}
 	f.started[h] = true
+	if f.afterStart != nil {
+		f.afterStart()
+	}
 	return nil
 }
 

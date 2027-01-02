@@ -30,7 +30,7 @@ const (
 	// their own versions carry underscores that would fight the separator in a file name.
 	PasstVersion = "7e8d49b"
 	// OpenVMMVersion is the Windows VMM, as a commit of github.com/waltzofpearls/openvmm.
-	OpenVMMVersion = "75f4cf9"
+	OpenVMMVersion = "7fe3cbe"
 )
 
 // Arches are the architectures every artifact is built for.

@@ -2,7 +2,6 @@ package vm
 
 import (
 	"os"
-	"syscall"
 	"testing"
 )
 
@@ -114,20 +113,6 @@ func fileApparentSize(t *testing.T, path string) int64 {
 		t.Fatalf("stat: %v", err)
 	}
 	return info.Size()
-}
-
-// fileDiskBytes is what the file actually occupies, from the allocated block count.
-func fileDiskBytes(t *testing.T, path string) int64 {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat: %v", err)
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		t.Skip("no block count on this platform")
-	}
-	return st.Blocks * 512
 }
 
 func writeAt(t *testing.T, path string, off int64, b []byte) {

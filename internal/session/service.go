@@ -355,6 +355,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Session, erro
 		defer s.creatingLoginModes.Delete(sess.ID)
 		if err := runtime.Start(ctx, sandboxID); err != nil {
 			_ = runtime.Destroy(context.Background(), sandboxID)
+			_ = runtime.RemoveStorage(context.Background(), sess.ID)
 			return nil, fmt.Errorf("session: start sandbox: %w", err)
 		}
 	}
@@ -366,6 +367,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Session, erro
 			sandboxID := sandbox.ID(sess.SandboxID)
 			_ = runtime.Stop(context.Background(), sandboxID)
 			_ = runtime.Destroy(context.Background(), sandboxID)
+			_ = runtime.RemoveStorage(context.Background(), sess.ID)
 		}
 		return nil, fmt.Errorf("session: insert row: %w", err)
 	}

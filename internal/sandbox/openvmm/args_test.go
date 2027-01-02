@@ -8,7 +8,9 @@ import (
 )
 
 func TestArgs(t *testing.T) {
-	sockets := paths{vsock: `C:\r\vsock.sock`, console: `C:\r\console.sock`, log: `C:\r\openvmm.log`}
+	sockets := paths{
+		vsock: `C:\r\vsock.sock`, console: `C:\r\console.sock`, network: `C:\r\network.sock`, log: `C:\r\openvmm.log`,
+	}
 	always := []string{
 		"--kernel", `C:\k\vmlinux`,
 		"--cmdline", "console=hvc0 root=/dev/vda ro no_timer_check",
@@ -33,19 +35,19 @@ func TestArgs(t *testing.T) {
 				SwapImage:    `C:\d\swap.img`,
 				Shares: []vm.Share{
 					{Tag: "share0", HostPath: `C:\Users\ana\code`},
-					{Tag: "share1", HostPath: `D:\data`},
+					{Tag: "share1", HostPath: `D:\data`, ReadOnly: true},
 				},
 			},
 			want: []string{
 				"--pcie-root-port", "rc0:p0", "--virtio-blk", `file:C:\i\base.ext4,ro,pcie_port=p0`,
 				"--pcie-root-port", "rc0:p1", "--virtio-blk", `file:C:\d\home.img,pcie_port=p1`,
 				"--pcie-root-port", "rc0:p2", "--virtio-blk", `file:C:\d\swap.img,pcie_port=p2`,
-				"--pcie-root-port", "rc0:p3", "--virtio-net", "pcie_port=p3:consomme",
+				"--pcie-root-port", "rc0:p3", "--virtio-net", `pcie_port=p3:stream:C:\r\network.sock`,
 				"--pcie-root-port", "rc0:p4",
 				"--virtio-console", `listen=C:\r\console.sock`, "--virtio-console-pcie-port", "p4",
 				"--virtio-fs-bus", "mmio",
 				"--virtio-fs", `share0,C:\Users\ana\code`,
-				"--virtio-fs", `share1,D:\data`,
+				"--virtio-fs", `share1,D:\data,ro`,
 			},
 		},
 		{
@@ -53,7 +55,7 @@ func TestArgs(t *testing.T) {
 			spec: vm.Spec{InitrdPath: `C:\k\initrd.gz`},
 			want: []string{
 				"--initrd", `C:\k\initrd.gz`,
-				"--pcie-root-port", "rc0:p0", "--virtio-net", "pcie_port=p0:consomme",
+				"--pcie-root-port", "rc0:p0", "--virtio-net", `pcie_port=p0:stream:C:\r\network.sock`,
 				"--pcie-root-port", "rc0:p1",
 				"--virtio-console", `listen=C:\r\console.sock`, "--virtio-console-pcie-port", "p1",
 			},

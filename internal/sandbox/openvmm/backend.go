@@ -22,6 +22,7 @@ const (
 	versionTimeout = 5 * time.Second
 	vsockSocket    = "vsock.sock"
 	consoleSocket  = "console.sock"
+	networkSocket  = "network.sock"
 )
 
 // Backend boots guests with one OpenVMM process each.
@@ -47,13 +48,18 @@ func (b Backend) Boot(spec vm.Spec) (vm.Machine, error) {
 	p := paths{
 		vsock:   filepath.Join(ipcDir, vsockSocket),
 		console: filepath.Join(ipcDir, consoleSocket),
+		network: filepath.Join(ipcDir, networkSocket),
 		log:     filepath.Join(ipcDir, "openvmm.log"),
+	}
+	network, err := serveNetwork(p.network, spec.NetworkAllow)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("openvmm: serve the guest network: %w", err), os.RemoveAll(ipcDir))
 	}
 	proc, err := launch(b.OpenVMM, spec, p)
 	if err != nil {
-		return nil, errors.Join(err, os.RemoveAll(ipcDir))
+		return nil, errors.Join(err, network.Close(), os.RemoveAll(ipcDir))
 	}
-	return &machine{process: proc, ipcDir: ipcDir}, nil
+	return &machine{process: proc, network: network, ipcDir: ipcDir}, nil
 }
 
 // Version names OpenVMM when this host can run VMs with it.
@@ -109,9 +115,6 @@ func checkSpec(spec vm.Spec) error {
 	}
 	hostPaths := append([]string{spec.KernelPath, spec.InitrdPath}, disks...)
 	for _, share := range spec.Shares {
-		if share.ReadOnly {
-			return fmt.Errorf("openvmm: %s cannot be shared read only yet: %w", share.HostPath, sandbox.ErrNotSupported)
-		}
 		hostPaths = append(hostPaths, share.HostPath)
 	}
 	for _, path := range hostPaths {

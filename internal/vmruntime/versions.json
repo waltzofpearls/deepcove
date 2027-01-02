@@ -29,9 +29,9 @@
     }
   },
   "openvmm": {
-    "version": "75f4cf9",
+    "version": "7fe3cbe",
     "assets": {
-      "amd64": "openvmm_75f4cf9_windows-amd64.tar.gz"
+      "amd64": "openvmm_7fe3cbe_windows-amd64.tar.gz"
     }
   }
 }

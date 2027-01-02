@@ -1,10 +1,12 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package vm
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -24,12 +26,10 @@ func TestOpenSharedFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(dataDir, link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(home, linkedParent); err != nil {
-		t.Fatal(err)
-	}
+	linkToSibling := filepath.Join(home, "link-to-other")
+	makeFolderLink(t, dataDir, link)
+	makeFolderLink(t, sibling, linkToSibling)
+	makeFolderLink(t, home, linkedParent)
 	roots := sandbox.ShareRoots{Allowed: []string{home}, Refused: []string{dataDir}}
 
 	cases := []struct {
@@ -43,6 +43,7 @@ func TestOpenSharedFolders(t *testing.T) {
 		{name: "a folder holding deepcove's", path: project, wantErr: "holds deepcove's own files"},
 		{name: "outside the allowed folders", path: outside, wantErr: "not inside a folder that may be shared"},
 		{name: "a link", path: link, wantErr: "can't be shared"},
+		{name: "a link to a folder that may be shared", path: linkToSibling, wantErr: "can't be shared"},
 		{name: "a link partway along the path", path: filepath.Join(linkedParent, "other"), wantErr: "can't be shared"},
 	}
 	for _, tc := range cases {
@@ -65,5 +66,18 @@ func TestOpenSharedFolders(t *testing.T) {
 				t.Error("the share has no folder identity")
 			}
 		})
+	}
+}
+
+func makeFolderLink(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v: %s", err, out)
+		}
+		return
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
 	}
 }

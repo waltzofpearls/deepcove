@@ -17,6 +17,7 @@ const (
 type paths struct {
 	vsock   string
 	console string
+	network string
 	log     string
 }
 
@@ -45,13 +46,17 @@ func args(spec vm.Spec, p paths) []string {
 	for _, disk := range diskArgs(spec) {
 		out = append(out, "--virtio-blk", disk+",pcie_port="+nextPort())
 	}
-	out = append(out, "--virtio-net", "pcie_port="+nextPort()+":consomme")
+	out = append(out, "--virtio-net", "pcie_port="+nextPort()+":stream:"+p.network)
 	out = append(out, "--virtio-console", "listen="+p.console, "--virtio-console-pcie-port", nextPort())
 	if len(spec.Shares) > 0 {
 		out = append(out, "--virtio-fs-bus", "mmio")
 	}
 	for _, share := range spec.Shares {
-		out = append(out, "--virtio-fs", share.Tag+","+share.HostPath)
+		device := share.Tag + "," + share.HostPath
+		if share.ReadOnly {
+			device += ",ro"
+		}
+		out = append(out, "--virtio-fs", device)
 	}
 	return out
 }

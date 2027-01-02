@@ -7,9 +7,10 @@ import (
 
 type machine struct {
 	*process
-	ipcDir string
+	network *vmNetwork
+	ipcDir  string
 }
 
 func (m *machine) Stop() error {
-	return errors.Join(m.process.Stop(), os.RemoveAll(m.ipcDir))
+	return errors.Join(m.process.Stop(), m.network.Close(), os.RemoveAll(m.ipcDir))
 }

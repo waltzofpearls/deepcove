@@ -117,6 +117,7 @@ func TestService_Create(t *testing.T) {
 		req              CreateRequest
 		startErr         error  // injected on the fake before Create
 		createErr        error  // injected on the fake before Create
+		rowCannotBeSaved bool   // the request is cancelled once the sandbox has started
 		wantErrContains  string // substring match; empty = expect success
 		wantCallSequence string // expected sandbox method order; empty = don't check
 		wantLive         int    // sandboxes still alive after Create
@@ -168,7 +169,16 @@ func TestService_Create(t *testing.T) {
 			req:              CreateRequest{Agent: "claude"},
 			startErr:         errors.New("boom"),
 			wantErrContains:  "boom",
-			wantCallSequence: "Ping,Create,Start,Destroy",
+			wantCallSequence: "Ping,Create,Start,Destroy,RemoveStorage",
+			wantLive:         0,
+			wantRows:         0,
+		},
+		{
+			name:             "a row that cannot be saved rolls back everything",
+			req:              CreateRequest{Agent: "claude"},
+			rowCannotBeSaved: true,
+			wantErrContains:  "insert row",
+			wantCallSequence: "Ping,Create,Start,Stop,Destroy,RemoveStorage",
 			wantLive:         0,
 			wantRows:         0,
 		},
@@ -206,9 +216,20 @@ func TestService_Create(t *testing.T) {
 			fake.startErr = tc.startErr
 			fake.createErr = tc.createErr
 
-			sess, err := svc.Create(context.Background(), tc.req)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.rowCannotBeSaved {
+				fake.afterStart = cancel
+			}
+
+			sess, err := svc.Create(ctx, tc.req)
 			assertSessionErr(t, err, nil, tc.wantErrContains)
 
+			for _, sessionID := range fake.removedStorage {
+				if want := fake.specs[0].SessionID; sessionID != want {
+					t.Errorf("storage was removed for session %q, want %q", sessionID, want)
+				}
+			}
 			if tc.wantCallSequence != "" {
 				if got := fake.callSequence(); got != tc.wantCallSequence {
 					t.Errorf("sandbox call sequence: want %q, got %q", tc.wantCallSequence, got)

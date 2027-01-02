@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package vm
 
@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/waltzofpearls/deepcove/internal/sandbox"
 )
@@ -38,19 +35,18 @@ func openSharedFolders(shares []Share, roots sandbox.ShareRoots) (opened []Share
 			return nil, func() {}, err
 		}
 		folders = append(folders, folder)
-		share.Folder, share.FolderID = folder, id
+		share.HostPath, share.Folder, share.FolderID = folder.Name(), folder, id
 		opened[i] = share
 	}
 	return opened, closeFolders, nil
 }
 
 func openSharedFolder(path string, roots sandbox.ShareRoots) (*os.File, FolderID, error) {
-	fd, err := openFolderWithoutLinks(path)
+	folder, err := openFolderWithoutLinks(path)
 	if err != nil {
 		return nil, FolderID{}, fmt.Errorf("%s can't be shared: %w", path, err)
 	}
-	folder := os.NewFile(uintptr(fd), path)
-	folderAndParents, err := parentsOfOpenFolder(fd)
+	folderAndParents, err := parentsOfOpenFolder(folder)
 	if err == nil {
 		err = checkSharedFolder(folderAndParents, path, roots)
 	}
@@ -85,75 +81,6 @@ func checkSharedFolder(folderAndParents []FolderID, path string, roots sandbox.S
 		}
 	}
 	return fmt.Errorf("%s can't be shared: it is not inside a folder that may be shared", path)
-}
-
-// openFolderWithoutLinks opens path one folder at a time from the root, and refuses a link at any step.
-// Each step starts from a folder already open, so nothing can redirect it partway.
-func openFolderWithoutLinks(path string) (int, error) {
-	current, err := unix.Open("/", openFolderFlags, 0)
-	if err != nil {
-		return -1, err
-	}
-	for _, name := range strings.Split(strings.Trim(path, "/"), "/") {
-		if name == "" {
-			continue
-		}
-		next, err := unix.Openat(current, name, openFolderFlags|unix.O_NOFOLLOW, 0)
-		_ = unix.Close(current)
-		if err != nil {
-			return -1, err
-		}
-		current = next
-	}
-	return current, nil
-}
-
-func openParentFolder(fd int) (int, error) {
-	return unix.Openat(fd, "..", openFolderFlags|unix.O_NOFOLLOW, 0)
-}
-
-func parentsOfOpenFolder(fd int) ([]FolderID, error) {
-	var ids []FolderID
-	current, err := unix.Dup(fd)
-	if err != nil {
-		return nil, err
-	}
-	for {
-		var stat unix.Stat_t
-		if err := unix.Fstat(current, &stat); err != nil {
-			_ = unix.Close(current)
-			return nil, err
-		}
-		id := FolderID{Dev: uint64(stat.Dev), Ino: stat.Ino}
-		if len(ids) > 0 && ids[len(ids)-1] == id {
-			_ = unix.Close(current)
-			return ids, nil
-		}
-		ids = append(ids, id)
-		parent, err := openParentFolder(current)
-		_ = unix.Close(current)
-		if err != nil {
-			return nil, err
-		}
-		current = parent
-	}
-}
-
-func parentsOfPath(path string) ([]FolderID, error) {
-	var ids []FolderID
-	for current := path; ; current = filepath.Dir(current) {
-		var stat unix.Stat_t
-		if err := unix.Stat(current, &stat); err != nil {
-			if errors.Is(err, unix.ENOENT) {
-				return nil, os.ErrNotExist
-			}
-			return nil, err
-		}
-		ids = append(ids, FolderID{Dev: uint64(stat.Dev), Ino: stat.Ino})
-		if current == filepath.Dir(current) {
-			return ids, nil
-		}
-	}
 }
 
 func contains(ids []FolderID, id FolderID) bool {

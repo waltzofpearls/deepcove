@@ -25,9 +25,8 @@ func TestCheckSpec(t *testing.T) {
 			},
 		},
 		{
-			name:    "a read only shared folder",
-			spec:    vm.Spec{Shares: []vm.Share{{Tag: "share0", HostPath: `C:\docs`, ReadOnly: true}}},
-			wantErr: sandbox.ErrNotSupported,
+			name: "a read only shared folder",
+			spec: vm.Spec{Shares: []vm.Share{{Tag: "share0", HostPath: `C:\docs`, ReadOnly: true}}},
 		},
 		{
 			name:    "a comma in a shared folder",
